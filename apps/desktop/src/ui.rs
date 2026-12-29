@@ -6170,7 +6170,13 @@ impl Render for Flick {
                     }
                 }),
             )
-            .on_mouse_move(cx.listener(|this, _, _, cx| this.wake_controls(false, cx)))
+            .on_mouse_move(cx.listener(|this, _, window, cx| {
+                if this.should_move {
+                    this.should_move = false;
+                    window.start_window_move();
+                }
+                this.wake_controls(false, cx);
+            }))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {

@@ -6,6 +6,21 @@ The audit and implementation artifacts from 2026-10-25 (screenshots, measurement
 
 ## Evidence by revision
 
+### Windows title bar drag and maximize/restore window controls, on 2026-12-29
+
+- `vendor/gpui/src/platform/windows/window.rs`: implemented `WindowsWindow::start_window_move` via `ReleaseCapture` + `PostMessageW(..., WM_SYSCOMMAND, SC_MOVE | HTCAPTION, 0)` so dragging the title bar (and PiP window) moves the window natively on Windows even when a focusable ancestor prevents default on mouse down, and updated `WindowsWindow::zoom` to toggle between `SW_MAXIMIZE` and `SW_NORMAL` (or exit fullscreen via `toggle_fullscreen`) instead of always calling `SW_MAXIMIZE`.
+- `vendor/gpui/src/window.rs`: updated `on_hit_test_window_control` to iterate `window_control_hitboxes` in reverse paint order so child window controls (`Min`, `Max`, `Close`) take precedence over their parent `Drag` title bar.
+- `apps/desktop/src/ui.rs`: checked `should_move` in root's `on_mouse_move` as well so a fast downward drag off the title bar still starts moving the window.
+- Documented the GPUI changes in `vendor/gpui/FLICK_PATCH.md`.
+
+**Checks** (Windows 10.0.26100, local):
+- `cargo fmt --all -- --check` passed (exit 0).
+- `cargo clippy --locked -p flick --all-targets -- -D warnings` passed (exit 0).
+- `cargo build --locked -p flick --bin flick` (debug desktop build) succeeded (exit 0).
+- `cargo test --locked -p flick --bin flick window_ext`: 1 passed, 0 failed, 0 ignored.
+
+**Not done locally:** release desktop build (`cargo build --release`), interactive GUI window-drag/minimize/restore verification, and interactive GUI playback.
+
 ### PR #64 Windows installer review fixes (round 3), on 2026-12-29
 
 Addressed all four CodeRabbit round-3 review findings on PR #64:

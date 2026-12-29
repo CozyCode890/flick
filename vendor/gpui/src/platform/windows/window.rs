@@ -782,10 +782,32 @@ impl PlatformWindow for WindowsWindow {
     fn zoom(&self) {
         unsafe {
             if IsWindowVisible(self.0.hwnd).as_bool() {
-                ShowWindowAsync(self.0.hwnd, SW_MAXIMIZE).ok().log_err();
+                if self.0.state.borrow().is_fullscreen() {
+                    self.0.toggle_fullscreen();
+                } else if self.0.state.borrow().is_maximized() {
+                    ShowWindowAsync(self.0.hwnd, SW_NORMAL).ok().log_err();
+                } else {
+                    ShowWindowAsync(self.0.hwnd, SW_MAXIMIZE).ok().log_err();
+                }
             } else if let Some(status) = self.0.state.borrow_mut().initial_placement.as_mut() {
                 status.state = WindowOpenState::Maximized;
             }
+        }
+    }
+
+    fn start_window_move(&self) {
+        if !self.0.is_movable || self.0.state.borrow().is_fullscreen() {
+            return;
+        }
+        unsafe {
+            let _ = ReleaseCapture();
+            PostMessageW(
+                Some(self.0.hwnd),
+                WM_SYSCOMMAND,
+                WPARAM((SC_MOVE | HTCAPTION) as usize),
+                LPARAM(0),
+            )
+            .log_err();
         }
     }
 

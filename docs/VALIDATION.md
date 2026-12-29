@@ -6,6 +6,23 @@ The audit and implementation artifacts from 2026-10-25 (screenshots, measurement
 
 ## Evidence by revision
 
+### Windows Inno Setup installer replacing portable zip, on 2026-12-29
+
+Replaced the portable Windows `.zip` package with a per-user Inno Setup 6 GUI installer (`Flick-Windows-x86_64-setup.exe`) across `packaging/windows/`, `scripts/package-windows.ps1`, GitHub Actions workflows, in-app update metadata (`apps/desktop/src/updates.rs`), `apps/website`, `.changeset/windows-installer.md`, `README.md`, and `docs/PACKAGING.md`.
+
+**Checks** (Windows 10.0.26100, local):
+- `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-package-script.ps1` passed:
+  - PowerShell AST syntax parsing of `scripts/package-windows.ps1` and `packaging/windows/test-package-script.ps1` passed with 0 errors.
+  - ICO header and directory-table structural validation on `packaging/windows/flick.ico` passed (7 images, 36,964 bytes).
+  - Local Inno Setup 6 (`ISCC.exe`) compiled `packaging/windows/flick.iss` against a temporary dummy staging directory, producing `Flick-0.0.0-windows-x86_64-setup.exe` (2,146,761 bytes).
+  - Workflow stale-zip check on `.github/workflows/package-windows-linux.yml` and `.github/workflows/release.yml` passed.
+- Direct PowerShell AST parse of `scripts/package-windows.ps1` passed (0 errors).
+- `git grep -n 'Flick-Windows-x86_64\.zip' -- ':!docs/VALIDATION.md' ':!CHANGELOG.md'` returned no matches.
+
+**Not done locally:** full Rust release build (`cargo build`), `cargo test`, interactive GUI playback, and live Windows install/uninstall/HKCU file-association execution (exercised by CI in `.github/workflows/package-windows-linux.yml`).
+
+**Website rollout ordering:** `apps/website` matches GitHub release assets by exact name (`Flick-Windows-x86_64-setup.exe`), so deploy the website after the first GitHub release that publishes `Flick-Windows-x86_64-setup.exe`.
+
 ### High-contrast text fields in the macOS dark style, on 2026-12-22
 
 A CodeRabbit review on PR #62 found a regression in the change below. In macOS dark mode with High contrast on, a text field's new fill was white at 5% over a card. On that fill, placeholders in the muted color had only 6.15:1 contrast, against the 7:1 they were raised to.

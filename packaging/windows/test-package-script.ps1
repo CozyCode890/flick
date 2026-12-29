@@ -426,4 +426,33 @@ foreach ($pkg in $expectedPackages) {
 }
 
 Write-Host "  flick.iss [Setup] and [InstallDelete] manifest OK ($($expectedDlls.Count) disc DLLs + libmpv-2.dll, $($expectedPackages.Count) license dirs)."
+
+# 6. Inno Setup [Code] flick: protocol ownership guard check
+Write-Host 'Checking packaging/windows/flick.iss [Code] flick: protocol ownership guard...'
+if (-not $issSections.ContainsKey('Code') -or $issSections['Code'].Count -eq 0) {
+    throw "Missing or empty [Code] section in $issPath"
+}
+$codeText = $issSections['Code'] -join "`n"
+$ownerFnMatch = [regex]::Match($codeText, '(?is)function\s+FlickProtocolOwnedByThisInstall\s*:\s*Boolean\s*;.*?(?=\n(?:function|procedure)\s|\z)')
+if (-not $ownerFnMatch.Success) {
+    throw "Missing FlickProtocolOwnedByThisInstall helper function in [Code] of $issPath"
+}
+$ownerFnBody = $ownerFnMatch.Value
+if ($ownerFnBody -notmatch "(?is)RegQueryStringValue\s*\(\s*HKCU\s*,\s*'Software\\Classes\\flick\\shell\\open\\command'\s*,\s*''") {
+    throw "FlickProtocolOwnedByThisInstall in [Code] of $issPath must query HKCU\Software\Classes\flick\shell\open\command"
+}
+if ($ownerFnBody -notmatch "(?is)ExpandConstant\s*\(\s*'\{app\}\\flick\.exe'\s*\)") {
+    throw "FlickProtocolOwnedByThisInstall in [Code] of $issPath must verify ownership against ExpandConstant('{app}\flick.exe')"
+}
+if ($ownerFnBody -notmatch '(?is)\bCompareText\s*\(') {
+    throw "FlickProtocolOwnedByThisInstall in [Code] of $issPath must compare the resolved executable path with CompareText"
+}
+$deleteFlickMatches = [regex]::Matches($codeText, "(?i)RegDeleteKeyIncludingSubkeys\s*\(\s*HKCU\s*,\s*'Software\\Classes\\flick'\s*\)")
+if ($deleteFlickMatches.Count -ne 1) {
+    throw "Expected exactly one guarded deletion of HKCU\Software\Classes\flick in [Code] of $issPath, found $($deleteFlickMatches.Count)"
+}
+if ($codeText -notmatch "(?is)if\s+FlickProtocolOwnedByThisInstall\s+then\s+(?:begin\s+)?RegDeleteKeyIncludingSubkeys\s*\(\s*HKCU\s*,\s*'Software\\Classes\\flick'\s*\)") {
+    throw "RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\flick') in [Code] of $issPath must be guarded by FlickProtocolOwnedByThisInstall"
+}
+Write-Host '  flick.iss [Code] flick: protocol ownership guard OK.'
 Write-Host 'All Windows installer packaging checks passed.'

@@ -205,6 +205,46 @@ begin
   Result := FileExists(ExpandConstant('{app}\flick.exe'));
 end;
 
+function FlickProtocolOwnedByThisInstall: Boolean;
+var
+  Command, ExePath, ExpectedExe: string;
+  EndPos: Integer;
+begin
+  Result := False;
+  if not RegQueryStringValue(HKCU, 'Software\Classes\flick\shell\open\command', '', Command) then
+    Exit;
+
+  Command := Trim(Command);
+  if Command = '' then
+    Exit;
+
+  ExpectedExe := ExpandConstant('{app}\flick.exe');
+  StringChangeEx(ExpectedExe, '/', '\', True);
+
+  if Command[1] = '"' then
+  begin
+    Command := Copy(Command, 2, Length(Command) - 1);
+    EndPos := Pos('"', Command);
+    if EndPos <= 1 then
+      Exit;
+    ExePath := Copy(Command, 1, EndPos - 1);
+    StringChangeEx(ExePath, '/', '\', True);
+    Result := CompareText(ExePath, ExpectedExe) = 0;
+  end
+  else
+  begin
+    StringChangeEx(Command, '/', '\', True);
+    if (Length(Command) >= Length(ExpectedExe)) and
+       (CompareText(Copy(Command, 1, Length(ExpectedExe)), ExpectedExe) = 0) then
+    begin
+      if Length(Command) = Length(ExpectedExe) then
+        Result := True
+      else
+        Result := (Command[Length(ExpectedExe) + 1] = ' ') or (Command[Length(ExpectedExe) + 1] = #9);
+    end;
+  end;
+end;
+
 procedure RemoveFlickAssociations;
 var
   VideoExts: array[0..7] of string;
@@ -218,7 +258,8 @@ begin
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Flick.Torrent');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Flick.Magnet');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Flick.Url');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\flick');
+  if FlickProtocolOwnedByThisInstall then
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\flick');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Applications\flick.exe');
 
   VideoExts[0] := '.mp4';

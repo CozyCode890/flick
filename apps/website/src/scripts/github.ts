@@ -6,11 +6,11 @@
 // keeps the built value. A release the build saw but GitHub no longer has
 // (404, or no DMG) switches the download section back to build from source.
 
-import { DMG, LATEST_CHECKSUM } from "../consts";
+import { DMG, LATEST_CHECKSUM, OTHER_DOWNLOADS } from "../consts";
 import { fetchGitHub, formatCount, formatDate, formatSize, versionOf, type Fetched, type Release } from "../lib/github";
 import { setHeroRelease } from "./hero";
 
-const CACHE_KEY = "flick-github-v3";
+const CACHE_KEY = "flick-github-v4";
 const CACHE_MS = 10 * 60 * 1000;
 const TIMEOUT_MS = 8000;
 
@@ -22,6 +22,10 @@ function readCache(): Fetched | null {
     if (!raw) return null;
     const cached = JSON.parse(raw) as { at: number; data: Fetched };
     if (typeof cached.at !== "number" || Date.now() - cached.at > CACHE_MS) return null;
+    const windows = cached.data?.release?.others?.windows;
+    if (windows && (typeof windows.url !== "string" || !windows.url.endsWith(`/${OTHER_DOWNLOADS.windows}`))) {
+      return null;
+    }
     return cached.data;
   } catch {
     return null;

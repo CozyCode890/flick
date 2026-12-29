@@ -169,6 +169,18 @@ impl Queue {
         }
     }
 
+    pub fn add_url(&mut self, url: String) {
+        if !self
+            .items
+            .iter()
+            .any(|item| matches!(&item.entry.location, Location::Url(existing) if existing == &url))
+        {
+            let item = self.item(Entry::new(Location::Url(url)));
+            self.ordered.push(item.id);
+            self.items.push(item);
+        }
+    }
+
     pub fn remove(&mut self, index: usize) {
         if index >= self.items.len() || self.current == Some(index) {
             return;
@@ -395,6 +407,28 @@ mod tests {
                 "Part 02b.mkv",
                 "Part 10.mkv"
             ])
+        );
+    }
+
+    #[test]
+    fn add_url_queues_unique_streams() {
+        let mut queue = Queue::default();
+        queue.add(Path::new("/videos/a.mkv"));
+        queue.add_url("https://example.com/one.mp4".into());
+        queue.add_url("https://example.com/one.mp4".into());
+        queue.add_url("http://example.com/two.mp4".into());
+        let locations: Vec<_> = queue
+            .items()
+            .iter()
+            .map(|item| &item.entry.location)
+            .collect();
+        assert_eq!(
+            locations,
+            vec![
+                &Location::File(PathBuf::from("/videos/a.mkv")),
+                &Location::Url("https://example.com/one.mp4".into()),
+                &Location::Url("http://example.com/two.mp4".into()),
+            ]
         );
     }
 }

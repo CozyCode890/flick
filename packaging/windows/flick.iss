@@ -47,7 +47,7 @@ WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 CloseApplicationsFilter=*.exe,*.dll
-ChangesAssociations=WizardIsTaskSelected('associatefiles')
+ChangesAssociations=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -57,9 +57,49 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "associatefiles"; Description: "Register Flick for video, audio, torrent files, and magnet/flick links"; GroupDescription: "File associations and protocols:"
 
 [InstallDelete]
-Type: files; Name: "{app}\*.dll"; Check: FlickAlreadyInstalled
-Type: files; Name: "{app}\libbluray-*.jar"; Check: FlickAlreadyInstalled
-Type: filesandordirs; Name: "{app}\licenses"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libmpv-2.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libdvdnav-4.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libdvdread-8.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libdvdcss-2.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libbluray-4.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libxml2-16.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libiconv-2.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\zlib1.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libfreetype-6.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libbrotlidec.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libbrotlicommon.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libbz2-1.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libpng16-16.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libharfbuzz-0.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libglib-2.0-0.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libgraphite2.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libpcre2-8-0.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libintl-8.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libgcc_s_seh-1.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libstdc++-6.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libwinpthread-1.dll"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libbluray-j2se-*.jar"; Check: FlickAlreadyInstalled
+Type: files; Name: "{app}\libbluray-awt-*.jar"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\libdvdnav"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\libdvdread"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\libdvdcss"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\libbluray"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\libxml2"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\libiconv"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\zlib"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\freetype"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\brotli"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\bzip2"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\libpng"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\harfbuzz"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\glib2"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\graphite2"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\pcre2"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\gettext-runtime"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\libgcc"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\libstdc++"; Check: FlickAlreadyInstalled
+Type: filesandordirs; Name: "{app}\licenses\libwinpthread"; Check: FlickAlreadyInstalled
+Type: dirifempty; Name: "{app}\licenses"; Check: FlickAlreadyInstalled
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

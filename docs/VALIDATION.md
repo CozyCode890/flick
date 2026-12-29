@@ -6,6 +6,24 @@ The audit and implementation artifacts from 2026-10-25 (screenshots, measurement
 
 ## Evidence by revision
 
+### PR #64 Windows installer review fixes, on 2026-12-29
+
+Addressed all five CodeRabbit review findings on PR #64:
+- Limited `[InstallDelete]` in `packaging/windows/flick.iss` to explicit Flick-owned files (`libmpv-2.dll`, the 20 MSYS2 disc-library DLLs from `scripts/fetch-windows-disc-libraries.ps1`, `libbluray-j2se-*.jar`, `libbluray-awt-*.jar`, and the 19 per-package `licenses\<pkg>` subdirectories plus `dirifempty` on `{app}\licenses`), and added manifest enforcement to `packaging/windows/test-package-script.ps1`.
+- Changed `ChangesAssociations` in `packaging/windows/flick.iss` to `yes` so Explorer refreshes when associations are removed on upgrade with `associatefiles` unchecked.
+- Decoded `flick:` links through `stream_url` on both Windows CLI launch paths (`apps/desktop/src/ui.rs`, `apps/desktop/src/cli.rs`, `apps/desktop/src/player_extras.rs`, `apps/desktop/src/queue.rs`), dropping refused `flick:` links instead of falling through to local file open.
+- Bumped the browser release cache key in `apps/website/src/scripts/github.ts` to `flick-github-v4` and rejected cached Windows download URLs that do not end with `/${OTHER_DOWNLOADS.windows}`.
+- Clarified in `docs/PACKAGING.md` which Windows CI checks run in `.github/workflows/package-windows-linux.yml` versus `.github/workflows/release.yml`.
+
+**Checks** (Windows 10.0.26100, local):
+- `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-package-script.ps1` passed: PowerShell AST syntax, ICO validation (7 images, 36,964 bytes), Inno Setup 6 dummy-staging compile (`Flick-0.0.0-windows-x86_64-setup.exe`, 2,147,072 bytes), workflow stale-zip check, and `[Setup]`/`[InstallDelete]` manifest check (20 disc DLLs + `libmpv-2.dll`, 19 license dirs).
+- `cargo fmt --all -- --check` passed.
+- `cargo clippy --locked -p flick --all-targets -- -D warnings` passed.
+- `cargo test --locked -p flick --bin flick`: 674 passed, 0 failed, 53 ignored (including new `cli::tests` and `ui::tests` / `queue::tests` / `player_extras::tests` cases for `flick:` launch decoding).
+- Node v26.15.0 probe mocking `sessionStorage` against `readCache` in `apps/website/src/scripts/github.ts`: 9/9 cases passed (legacy `v3`, stale `.zip` in `v4`, non-string URL, lookalike filename, expired entry rejected; valid installer URL, release without Windows download, and null release accepted).
+
+**Not done locally:** release desktop build (`cargo build --release`), live Windows install/upgrade/uninstall execution, and interactive GUI playback.
+
 ### Automated upstream Windows installer repackaging workflow, on 2026-12-29
 
 Added `scripts/repackage-windows-installer.ps1`, `.github/workflows/upstream-windows-installer.yml`, and extended `packaging/windows/test-package-script.ps1` so the fork (`CozyCode890/flick`) automatically monitors `MohtashamMurshid/flick` releases, verifies upstream `Flick-Windows-x86_64.zip` against its `.sha256`, repackages it into `Flick-Windows-x86_64-setup.exe` + `.sha256`, verifies silent install/disc-libraries/uninstall/HKCU associations on `windows-latest`, and publishes the GitHub Release on the fork.

@@ -1,8 +1,9 @@
 # Local verification for Windows installer packaging assets:
-#   1. PowerShell AST syntax check on scripts/package-windows.ps1 and this script.
+#   1. PowerShell AST syntax check on Windows packaging scripts and this script.
 #   2. Structural ICO validation on packaging/windows/flick.ico.
 #   3. Inno Setup 6.3+ dummy-staging compile of packaging/windows/flick.iss.
-#   4. Stale Windows zip reference check on GitHub Actions workflows.
+#   4. End-to-end local test of scripts/repackage-windows-installer.ps1 (positive + checksum mismatch).
+#   5. Stale Windows zip reference check on GitHub Actions workflows.
 param(
     [string]$IsccPath = ""
 )
@@ -20,13 +21,12 @@ function Resolve-Iscc {
     }
     $cmd = Get-Command iscc -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
-    $candidates = @(
-        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
-        (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
-        (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
-    )
+    $candidates = @()
+    if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe') }
+    if (${env:ProgramFiles(x86)}) { $candidates += (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe') }
+    if ($env:ProgramFiles) { $candidates += (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe') }
     foreach ($candidate in $candidates) {
-        if ($candidate -and (Test-Path $candidate)) { return $candidate }
+        if ($candidate -and (Test-Path -LiteralPath $candidate)) { return $candidate }
     }
     throw 'Inno Setup 6.3+ compiler (ISCC.exe) was not found. Install Inno Setup 6.3+ or pass -IsccPath.'
 }
@@ -35,6 +35,7 @@ function Resolve-Iscc {
 Write-Host 'Checking PowerShell syntax...'
 $scriptsToParse = @(
     (Join-Path $root 'scripts\package-windows.ps1'),
+    (Join-Path $root 'scripts\repackage-windows-installer.ps1'),
     (Join-Path $root 'packaging\windows\test-package-script.ps1')
 )
 foreach ($scriptPath in $scriptsToParse) {
@@ -130,7 +131,121 @@ finally {
     }
 }
 
-# 4. Stale Windows zip reference check in GitHub Actions workflows
+# 4. End-to-end local test of scripts/repackage-windows-installer.ps1
+Write-Host 'Testing scripts/repackage-windows-installer.ps1 end-to-end...'
+$repackageScript = Join-Path $root 'scripts\repackage-windows-installer.ps1'
+$repackageTemp = Join-Path ([System.IO.Path]::GetTempPath()) ("flick-repackage-test-" + [Guid]::NewGuid().ToString('N'))
+$zipStageParent = Join-Path $repackageTemp 'zip-src'
+$zipStageFlick = Join-Path $zipStageParent 'Flick'
+$dummyZip = Join-Path $repackageTemp 'Flick-Windows-x86_64.zip'
+$repackageOut = Join-Path $repackageTemp 'out'
+$repackageNegOut = Join-Path $repackageTemp 'out-neg'
+
+try {
+    New-Item -ItemType Directory -Force -Path $zipStageFlick | Out-Null
+    foreach ($rel in 'flick.exe', 'libmpv-2.dll', 'LICENSE.txt', 'NOTICE.txt') {
+        Set-Content -Encoding ascii -Path (Join-Path $zipStageFlick $rel) -Value "dummy $rel"
+    }
+    Compress-Archive -Path $zipStageFlick -DestinationPath $dummyZip -Force
+    $zipSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $dummyZip).Hash.ToLowerInvariant()
+
+    & $repackageScript `
+        -Version '0.0.0' `
+        -LocalZipPath $dummyZip `
+        -ExpectedSha256 $zipSha256 `
+        -OutputDir $repackageOut `
+        -IsccPath $iscc
+
+    $repackagedExe = Join-Path $repackageOut 'Flick-Windows-x86_64-setup.exe'
+    $repackagedSha = Join-Path $repackageOut 'Flick-Windows-x86_64-setup.exe.sha256'
+    if (-not (Test-Path -LiteralPath $repackagedExe -PathType Leaf)) {
+        throw "Repackaged installer not found: $repackagedExe"
+    }
+    $repackagedExeInfo = Get-Item -LiteralPath $repackagedExe
+    if ($repackagedExeInfo.Length -le 0) {
+        throw "Repackaged installer is empty: $repackagedExe"
+    }
+    if (-not (Test-Path -LiteralPath $repackagedSha -PathType Leaf)) {
+        throw "Repackaged checksum file not found: $repackagedSha"
+    }
+
+    $shaBytes = [System.IO.File]::ReadAllBytes($repackagedSha)
+    if ($shaBytes.Length -ge 3 -and $shaBytes[0] -eq 0xEF -and $shaBytes[1] -eq 0xBB -and $shaBytes[2] -eq 0xBF) {
+        throw "Checksum file unexpectedly contains a UTF-8 BOM: $repackagedSha"
+    }
+    if ($shaBytes -contains [byte]0x0D) {
+        throw "Checksum file unexpectedly contains CR (CRLF line ending): $repackagedSha"
+    }
+    if ($shaBytes.Length -eq 0 -or $shaBytes[$shaBytes.Length - 1] -ne [byte]0x0A) {
+        throw "Checksum file does not end with LF: $repackagedSha"
+    }
+    $shaText = [System.Text.Encoding]::UTF8.GetString($shaBytes)
+    $actualExeSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $repackagedExe).Hash.ToLowerInvariant()
+    $expectedShaText = "$actualExeSha256  Flick-Windows-x86_64-setup.exe`n"
+    if ($shaText -cne $expectedShaText) {
+        throw "Checksum file content mismatch. Expected '$expectedShaText', got '$shaText'"
+    }
+    Write-Host "  Repackaged Flick-Windows-x86_64-setup.exe ($($repackagedExeInfo.Length) bytes, SHA-256 $actualExeSha256)."
+
+    # Negative test: wrong -ExpectedSha256 must fail.
+    $wrongSha256 = if ($zipSha256 -eq ('0' * 64)) { '1' * 64 } else { '0' * 64 }
+    $mismatchFailed = $false
+    try {
+        & $repackageScript `
+            -Version '0.0.0' `
+            -LocalZipPath $dummyZip `
+            -ExpectedSha256 $wrongSha256 `
+            -OutputDir $repackageNegOut `
+            -IsccPath $iscc
+    }
+    catch {
+        if ($_.Exception.Message -like '*SHA-256 verification failed*') {
+            $mismatchFailed = $true
+        }
+        else {
+            throw "Unexpected error during negative checksum mismatch test: $($_.Exception.Message)"
+        }
+    }
+    if (-not $mismatchFailed) {
+        throw 'repackage-windows-installer.ps1 unexpectedly succeeded with a mismatched -ExpectedSha256.'
+    }
+    if (Test-Path -LiteralPath (Join-Path $repackageNegOut 'Flick-Windows-x86_64-setup.exe')) {
+        throw 'repackage-windows-installer.ps1 produced an installer despite checksum mismatch.'
+    }
+    Write-Host '  Negative checksum mismatch test passed.'
+
+    # Negative tests: non-HTTPS and malformed URLs must be rejected before any download.
+    foreach ($badUrl in @('http://example.com/Flick-Windows-x86_64.zip', 'https://')) {
+        $urlRejected = $false
+        try {
+            & $repackageScript `
+                -Version '0.0.0' `
+                -ZipUrl $badUrl `
+                -ExpectedSha256 $zipSha256 `
+                -OutputDir $repackageNegOut `
+                -IsccPath $iscc
+        }
+        catch {
+            if ($_.Exception.Message -like '*Invalid -ZipUrl*https://*') {
+                $urlRejected = $true
+            }
+            else {
+                throw "Unexpected error rejecting -ZipUrl '$badUrl': $($_.Exception.Message)"
+            }
+        }
+        if (-not $urlRejected) {
+            throw "repackage-windows-installer.ps1 unexpectedly accepted -ZipUrl '$badUrl'."
+        }
+    }
+    Write-Host '  Negative HTTPS URL validation tests passed.'
+}
+finally {
+    if (Test-Path -LiteralPath $repackageTemp) {
+        Remove-Item -Recurse -Force -LiteralPath $repackageTemp -ErrorAction SilentlyContinue
+    }
+}
+
+# 5. Stale Windows zip reference check in GitHub Actions workflows
 Write-Host 'Checking GitHub Actions workflows for legacy Windows zip references...'
 $legacyPatterns = @(
     ('Flick-Windows-x86_64' + '.zip'),

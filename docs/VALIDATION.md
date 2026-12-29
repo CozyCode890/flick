@@ -6,6 +6,27 @@ The audit and implementation artifacts from 2026-10-25 (screenshots, measurement
 
 ## Evidence by revision
 
+### Automated upstream Windows installer repackaging workflow, on 2026-12-29
+
+Added `scripts/repackage-windows-installer.ps1`, `.github/workflows/upstream-windows-installer.yml`, and extended `packaging/windows/test-package-script.ps1` so the fork (`CozyCode890/flick`) automatically monitors `MohtashamMurshid/flick` releases, verifies upstream `Flick-Windows-x86_64.zip` against its `.sha256`, repackages it into `Flick-Windows-x86_64-setup.exe` + `.sha256`, verifies silent install/disc-libraries/uninstall/HKCU associations on `windows-latest`, and publishes the GitHub Release on the fork.
+
+Hardened after dual independent audits:
+- `scripts/repackage-windows-installer.ps1`: requires valid absolute `https://` URLs via `[System.Uri]::TryCreate` (`Assert-HttpsUri`), downloads remote archives to a fixed `$workDir\upstream.zip` filename (using the URL basename only for `.sha256` entry matching with fallback for empty/`.`/`..`), and guards env vars before `Join-Path` in `Resolve-Iscc`.
+- `.github/workflows/upstream-windows-installer.yml`: validates non-empty `release_url`, `zip_url`, and `sha256_url` against `^https://[^[:space:]]+$` before writing `$GITHUB_OUTPUT`, guards env vars before `Join-Path` when locating `ISCC.exe`, verifies exact tag ref match (`type == "object" and .ref == "refs/tags/$TAG"`), passes `--title="$TITLE"`, and forwards upstream `.prerelease` status to `gh release create` / `gh release edit`.
+- `packaging/windows/test-package-script.ps1`: guards env vars in `Resolve-Iscc`, uses case-sensitive `-cne` for `.sha256` verification, asserts the specific `*SHA-256 verification failed*` error in the negative checksum test, and adds negative tests rejecting `http://` and malformed `https://` `-ZipUrl` inputs.
+
+**Checks** (Windows 10.0.26100, local):
+- `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-package-script.ps1` (Windows PowerShell 5.1) passed (exit 0):
+  - PowerShell AST syntax parsing of `scripts/package-windows.ps1`, `scripts/repackage-windows-installer.ps1`, and `packaging/windows/test-package-script.ps1` passed with 0 errors.
+  - ICO structural validation on `packaging/windows/flick.ico` passed (7 images, 36,964 bytes).
+  - Dummy-staging compile of `packaging/windows/flick.iss` with local Inno Setup 6 (`ISCC.exe`) produced `Flick-0.0.0-windows-x86_64-setup.exe` (2,146,761 bytes).
+  - Local end-to-end test of `scripts/repackage-windows-installer.ps1` against a temporary dummy zip produced `Flick-Windows-x86_64-setup.exe` (2,146,460 bytes) and `Flick-Windows-x86_64-setup.exe.sha256` verified to have no UTF-8 BOM, LF-only line ending, and case-sensitive matching SHA-256; negative tests confirmed a mismatched `-ExpectedSha256` fails with `SHA-256 verification failed` without writing an installer and `http://` / malformed `https://` `-ZipUrl` inputs are rejected.
+  - Workflow stale-zip check on `.github/workflows/package-windows-linux.yml` and `.github/workflows/release.yml` passed.
+- `pwsh -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-package-script.ps1` (PowerShell 7) passed (exit 0) with the same checks.
+- PyYAML (`yaml.safe_load`) parsed `.github/workflows/upstream-windows-installer.yml` cleanly; automated inspection confirmed the fork-only guard (`github.repository != 'MohtashamMurshid/flick'`) on all three jobs (`check`, `build-installer`, `publish`), zero direct `${{ ... }}` interpolation inside `run:` blocks, `bash -n` syntax validation (Git Bash) on all 3 bash steps plus regex edge-case verification for `^https://[^[:space:]]+$`, and PowerShell AST validation on all 4 PowerShell steps.
+
+**Not done locally:** live GitHub Actions workflow run against upstream `MohtashamMurshid/flick`, GitHub Release API calls, real Windows install/disc-library probe/uninstall/HKCU registry execution (covered by `build-installer` on `windows-latest` when the workflow runs), full Rust desktop build, and interactive playback.
+
 ### Windows Inno Setup installer replacing portable zip, on 2026-12-29
 
 Replaced the portable Windows `.zip` package with a per-user Inno Setup 6 GUI installer (`Flick-Windows-x86_64-setup.exe`) across `packaging/windows/`, `scripts/package-windows.ps1`, GitHub Actions workflows, in-app update metadata (`apps/desktop/src/updates.rs`), `apps/website`, `.changeset/windows-installer.md`, `README.md`, and `docs/PACKAGING.md`.

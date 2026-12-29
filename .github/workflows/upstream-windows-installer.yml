@@ -1,0 +1,430 @@
+name: Upstream Windows installer
+
+# Monitors MohtashamMurshid/flick for new releases, downloads and SHA-256-verifies
+# upstream's Flick-Windows-x86_64.zip, repackages it into this fork's per-user
+# Inno Setup 6 GUI installer (Flick-Windows-x86_64-setup.exe + .sha256), verifies
+# silent install/disc-libraries/uninstall/HKCU-associations on windows-latest, and
+# publishes the GitHub Release on this fork.
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Upstream release tag to repackage (e.g. v0.1.4). Leave empty for latest.'
+        required: false
+        type: string
+        default: ''
+      force:
+        description: 'Rebuild and replace assets even if this fork already has the release.'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-windows-installer
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: MohtashamMurshid/flick
+
+jobs:
+  check:
+    name: Check upstream release
+    if: github.repository != 'MohtashamMurshid/flick'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+      tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
+      release_name: ${{ steps.check.outputs.release_name }}
+      release_url: ${{ steps.check.outputs.release_url }}
+      zip_url: ${{ steps.check.outputs.zip_url }}
+      sha256_url: ${{ steps.check.outputs.sha256_url }}
+    steps:
+      - name: Check upstream release and fork status
+        id: check
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+          FORCE: ${{ inputs.force }}
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          tag_re='^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'
+
+          if [ -n "$REQUESTED_TAG" ]; then
+            if [[ ! "$REQUESTED_TAG" =~ $tag_re ]]; then
+              echo "::error::Invalid tag '$REQUESTED_TAG'; expected format vX.Y.Z"
+              exit 1
+            fi
+            upstream_json=$(gh api "repos/$UPSTREAM_REPO/releases/tags/$REQUESTED_TAG")
+          else
+            upstream_json=$(gh api "repos/$UPSTREAM_REPO/releases/latest")
+          fi
+
+          tag=$(jq -r '.tag_name // ""' <<< "$upstream_json")
+          if [[ ! "$tag" =~ $tag_re ]]; then
+            echo "::error::Upstream release tag '$tag' does not match expected pattern."
+            exit 1
+          fi
+          version="${tag#v}"
+          release_name=$(jq -r '.name // .tag_name // ""' <<< "$upstream_json" | tr '\r\n' '  ')
+          release_url=$(jq -r '.html_url // ""' <<< "$upstream_json")
+          zip_url=$(jq -r '(.assets // []) | map(select(.name == "Flick-Windows-x86_64.zip")) | .[0].browser_download_url // ""' <<< "$upstream_json")
+          sha256_url=$(jq -r '(.assets // []) | map(select(.name == "Flick-Windows-x86_64.zip.sha256")) | .[0].browser_download_url // ""' <<< "$upstream_json")
+          upstream_has_setup=$(jq -r '((.assets // []) | any(.name == "Flick-Windows-x86_64-setup.exe")) | tostring' <<< "$upstream_json")
+
+          https_re='^https://[^[:space:]]+$'
+          if [ -n "$release_url" ] && [[ ! "$release_url" =~ $https_re ]]; then
+            echo "::error::Unexpected upstream release_url: $release_url"
+            exit 1
+          fi
+          if [ -n "$zip_url" ] && [[ ! "$zip_url" =~ $https_re ]]; then
+            echo "::error::Unexpected upstream zip_url: $zip_url"
+            exit 1
+          fi
+          if [ -n "$sha256_url" ] && [[ ! "$sha256_url" =~ $https_re ]]; then
+            echo "::error::Unexpected upstream sha256_url: $sha256_url"
+            exit 1
+          fi
+
+          fork_has_release=false
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
+            fork_has_release=true
+          fi
+
+          should_build=false
+          decision=""
+          if [ "$upstream_has_setup" = "true" ] && [ "$FORCE" != "true" ]; then
+            decision="Upstream $UPSTREAM_REPO $tag already ships Flick-Windows-x86_64-setup.exe; skipping."
+            echo "::notice::$decision"
+          elif [ "$fork_has_release" = "true" ] && [ "$FORCE" != "true" ]; then
+            decision="Fork $GITHUB_REPOSITORY already has release $tag; skipping."
+            echo "::notice::$decision"
+          elif [ -z "$zip_url" ] || [ -z "$sha256_url" ]; then
+            missing=""
+            [ -z "$zip_url" ] && missing="Flick-Windows-x86_64.zip"
+            [ -z "$sha256_url" ] && missing="${missing:+$missing and }Flick-Windows-x86_64.zip.sha256"
+            decision="Upstream release $tag is missing $missing."
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "::error::$decision"
+              exit 1
+            fi
+            echo "::notice::$decision Skipping scheduled run."
+          else
+            should_build=true
+            decision="Proceeding to build Windows installer for upstream $tag (version $version)."
+            echo "::notice::$decision"
+          fi
+
+          echo "should_build=$should_build" >> "$GITHUB_OUTPUT"
+          if [ "$should_build" = "true" ]; then
+            {
+              echo "tag=$tag"
+              echo "version=$version"
+              echo "release_name=$release_name"
+              echo "release_url=$release_url"
+              echo "zip_url=$zip_url"
+              echo "sha256_url=$sha256_url"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+          {
+            echo "### Upstream Windows installer check"
+            echo ""
+            echo "- **Upstream:** \`$UPSTREAM_REPO\` (\`$tag\`)"
+            echo "- **Upstream ships setup.exe:** \`$upstream_has_setup\`"
+            echo "- **Fork already has release:** \`$fork_has_release\`"
+            echo "- **Force:** \`${FORCE:-false}\`"
+            echo "- **Should build:** \`$should_build\`"
+            echo "- **Status:** $decision"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build-installer:
+    name: Build & verify Windows installer
+    needs: check
+    if: github.repository != 'MohtashamMurshid/flick' && needs.check.outputs.should_build == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Ensure Inno Setup is installed
+        shell: pwsh
+        run: |
+          function Find-Iscc {
+            $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($cmd) { return $cmd.Source }
+            $candidates = @()
+            if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe') }
+            if (${env:ProgramFiles(x86)}) { $candidates += (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe') }
+            if ($env:ProgramFiles) { $candidates += (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe') }
+            foreach ($candidate in $candidates) {
+              if ($candidate -and (Test-Path -LiteralPath $candidate)) { return $candidate }
+            }
+            return $null
+          }
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            Write-Host 'ISCC.exe not found; installing Inno Setup via Chocolatey'
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed ($LASTEXITCODE)" }
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) { throw 'Inno Setup compiler (ISCC.exe) not found after installation.' }
+          Write-Host "Using Inno Setup compiler: $iscc"
+
+      - name: Verify Windows packaging scripts
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-package-script.ps1
+          if ($LASTEXITCODE -ne 0) { throw "test-package-script.ps1 failed ($LASTEXITCODE)" }
+
+      - name: Repackage upstream zip into Windows installer
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          ZIP_URL: ${{ needs.check.outputs.zip_url }}
+          SHA256_URL: ${{ needs.check.outputs.sha256_url }}
+        run: |
+          & scripts/repackage-windows-installer.ps1 `
+            -Version $env:VERSION `
+            -ZipUrl $env:ZIP_URL `
+            -Sha256Url $env:SHA256_URL `
+            -OutputDir "$env:RUNNER_TEMP/out"
+
+      - name: Verify silent install, disc libraries, uninstall, and HKCU associations
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'out\Flick-Windows-x86_64-setup.exe'
+          if (-not (Test-Path -LiteralPath $installer)) {
+            throw "Windows installer not found: $installer"
+          }
+          $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8B3E9F4C-6D2A-4A7E-9C1B-5F8E2D4A7C3E}_is1'
+
+          function Invoke-SilentUninstall([string]$InstallDir, [string]$UninstallRegKey) {
+            Get-Process -ErrorAction SilentlyContinue | Where-Object {
+              try { $_.Path -and $_.Path.StartsWith($InstallDir, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
+            } | ForEach-Object {
+              Write-Host "Stopping lingering process $($_.Name) (PID $($_.Id))"
+              Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+            }
+
+            $uninstaller = Join-Path $InstallDir 'unins000.exe'
+            if (-not (Test-Path -LiteralPath $uninstaller)) { throw "Uninstaller not found: $uninstaller" }
+            $proc = Start-Process -FilePath $uninstaller `
+              -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' `
+              -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw "Silent uninstall failed with exit code $($proc.ExitCode)" }
+
+            $deadline = (Get-Date).AddSeconds(60)
+            $flickExe = Join-Path $InstallDir 'flick.exe'
+            while ((Get-Date) -lt $deadline) {
+              $exeGone = -not (Test-Path -LiteralPath $flickExe)
+              $uninsGone = -not (Test-Path -LiteralPath $uninstaller)
+              $regGone = -not (Test-Path $UninstallRegKey)
+              if ($exeGone -and $uninsGone -and $regGone) { return }
+              Start-Sleep -Seconds 1
+            }
+            $remaining = @()
+            if (Test-Path -LiteralPath $flickExe) { $remaining += $flickExe }
+            if (Test-Path -LiteralPath $uninstaller) { $remaining += $uninstaller }
+            if (Test-Path $UninstallRegKey) { $remaining += $UninstallRegKey }
+            throw "Silent uninstall did not finish within 60 seconds; still present: $($remaining -join ', ')"
+          }
+
+          # 1. Silent install without file associations, check files and --version.
+          $package = Join-Path $env:RUNNER_TEMP 'flick-installed'
+          $proc = Start-Process -FilePath $installer `
+            -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$package`" /TASKS=`"`"" `
+            -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Silent install failed with exit code $($proc.ExitCode)" }
+          foreach ($expected in 'flick.exe', 'flick.ico') {
+            $path = Join-Path $package $expected
+            if (-not (Test-Path -LiteralPath $path)) { throw "Expected installed file missing: $path" }
+          }
+          $exe = Join-Path $package 'flick.exe'
+          $verOutput = & $exe --version
+          if ($LASTEXITCODE -ne 0) { throw "flick.exe --version failed ($LASTEXITCODE)" }
+          Write-Host "Installed version: $verOutput"
+
+          # 2. Verify DVD and Blu-ray libraries and BD-J classes load from $package.
+          $json = & $exe --probe-disc-libraries
+          $code = $LASTEXITCODE
+          Write-Host $json
+          if ($code -ne 0) { throw "Flick could not load its disc libraries ($code)" }
+          $probe = $json | ConvertFrom-Json
+          $folder = (Resolve-Path (Split-Path $exe)).Path
+          foreach ($library in 'libdvdnav', 'libbluray') {
+            if (-not $probe.$library.loaded) { throw "$library did not load" }
+            $path = [IO.Path]::GetFullPath($probe.$library.path)
+            if (-not $path.StartsWith($folder, [StringComparison]::OrdinalIgnoreCase)) {
+              throw "$library loaded from $path, not from the package"
+            }
+            Write-Host "$library $($probe.$library.version) from $path"
+          }
+          $jar = $probe.libbluray.bdj_classes
+          if (-not $jar) { throw "libbluray's Java classes for BD-J menus are missing" }
+          $jar = [IO.Path]::GetFullPath($jar)
+          if (-not $jar.StartsWith($folder, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "libbluray's Java classes are at $jar, not in the package"
+          }
+          Write-Host "BD-J classes: $jar"
+
+          # 3. Silent uninstall of first install.
+          Invoke-SilentUninstall -InstallDir $package -UninstallRegKey $uninstallKey
+
+          # 4. Second silent install with associatefiles task enabled and HKCU verification.
+          $assocDir = Join-Path $env:RUNNER_TEMP 'flick-assoc-test'
+          $proc = Start-Process -FilePath $installer `
+            -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$assocDir`" /TASKS=`"associatefiles`"" `
+            -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Silent install (associatefiles) failed with exit code $($proc.ExitCode)" }
+
+          $regApps = Get-ItemProperty -Path 'HKCU:\Software\RegisteredApplications' -ErrorAction Stop
+          if ($regApps.Flick -ne 'Software\Flick\Capabilities') {
+            throw "Expected HKCU:\Software\RegisteredApplications\Flick to be 'Software\Flick\Capabilities', got '$($regApps.Flick)'"
+          }
+          $mkvProgids = Get-ItemProperty -Path 'HKCU:\Software\Classes\.mkv\OpenWithProgids' -ErrorAction Stop
+          if ($null -eq $mkvProgids.PSObject.Properties['Flick.Video']) {
+            throw 'Expected Flick.Video property under HKCU:\Software\Classes\.mkv\OpenWithProgids'
+          }
+          $flickScheme = Get-ItemProperty -Path 'HKCU:\Software\Classes\flick' -ErrorAction Stop
+          if ($null -eq $flickScheme.PSObject.Properties['URL Protocol']) {
+            throw 'Expected URL Protocol property under HKCU:\Software\Classes\flick'
+          }
+          $supportedTypes = Get-ItemProperty -Path 'HKCU:\Software\Classes\Applications\flick.exe\SupportedTypes' -ErrorAction Stop
+          if ($null -eq $supportedTypes.PSObject.Properties['.mkv']) {
+            throw 'Expected .mkv property under HKCU:\Software\Classes\Applications\flick.exe\SupportedTypes'
+          }
+
+          # 5. Second silent uninstall and HKCU cleanup verification.
+          Invoke-SilentUninstall -InstallDir $assocDir -UninstallRegKey $uninstallKey
+
+          $regAppsAfter = Get-ItemProperty -Path 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue
+          if ($regAppsAfter -and $null -ne $regAppsAfter.PSObject.Properties['Flick']) {
+            throw 'HKCU:\Software\RegisteredApplications\Flick was not removed on uninstall'
+          }
+          if (-not (Test-Path 'HKCU:\Software\Classes\.mkv')) {
+            throw 'HKCU:\Software\Classes\.mkv was unexpectedly deleted on uninstall'
+          }
+          $mkvProgidsAfter = Get-ItemProperty -Path 'HKCU:\Software\Classes\.mkv\OpenWithProgids' -ErrorAction SilentlyContinue
+          if ($mkvProgidsAfter -and $null -ne $mkvProgidsAfter.PSObject.Properties['Flick.Video']) {
+            throw 'Flick.Video property under HKCU:\Software\Classes\.mkv\OpenWithProgids was not removed on uninstall'
+          }
+          if (Test-Path 'HKCU:\Software\Classes\flick') {
+            throw 'HKCU:\Software\Classes\flick was not removed on uninstall'
+          }
+          if (Test-Path 'HKCU:\Software\Classes\Applications\flick.exe') {
+            throw 'HKCU:\Software\Classes\Applications\flick.exe was not removed on uninstall'
+          }
+          Write-Host 'All installer verification checks passed.'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fork-windows-installer
+          path: |
+            ${{ runner.temp }}/out/Flick-Windows-x86_64-setup.exe
+            ${{ runner.temp }}/out/Flick-Windows-x86_64-setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs: [check, build-installer]
+    if: github.repository != 'MohtashamMurshid/flick' && needs.check.outputs.should_build == 'true' && needs.build-installer.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: fork-windows-installer
+          path: release-assets
+
+      - name: Verify installer SHA-256
+        run: |
+          (cd release-assets && sha256sum -c Flick-Windows-x86_64-setup.exe.sha256)
+
+      - name: Publish fork release
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
+          RELEASE_NAME: ${{ needs.check.outputs.release_name }}
+          RELEASE_URL: ${{ needs.check.outputs.release_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          installer_sha256=$(awk '{print $1}' release-assets/Flick-Windows-x86_64-setup.exe.sha256)
+          upstream_json=$(gh api "repos/$UPSTREAM_REPO/releases/tags/$TAG")
+          jq -r '.body // ""' <<< "$upstream_json" > /tmp/upstream-body.md
+          is_prerelease=$(jq -r '.prerelease == true' <<< "$upstream_json")
+
+          {
+            printf 'Automated Windows per-user Inno Setup installer repackaged from the official upstream release [%s %s](%s) (verified against upstream'\''s `Flick-Windows-x86_64.zip.sha256`).\n\n' \
+              "$UPSTREAM_REPO" "$TAG" "$RELEASE_URL"
+            printf '**Installer SHA-256 (`Flick-Windows-x86_64-setup.exe`):** `%s`\n\n' "$installer_sha256"
+            printf -- '---\n\n'
+            cat /tmp/upstream-body.md
+          } > /tmp/release-notes.md
+
+          TITLE="${RELEASE_NAME:-Flick $VERSION}"
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              release-assets/Flick-Windows-x86_64-setup.exe \
+              release-assets/Flick-Windows-x86_64-setup.exe.sha256 \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+            gh release edit "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              "--title=$TITLE" \
+              --notes-file /tmp/release-notes.md \
+              "--prerelease=$is_prerelease"
+          else
+            tag_ref_exists=false
+            if tag_ref_json=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" 2>/dev/null) && \
+               jq -e --arg ref "refs/tags/$TAG" 'type == "object" and .ref == $ref' >/dev/null <<< "$tag_ref_json"; then
+              tag_ref_exists=true
+            fi
+
+            create_args=(
+              --repo "$GITHUB_REPOSITORY"
+              "--title=$TITLE"
+              --notes-file /tmp/release-notes.md
+            )
+            if [ "$is_prerelease" = "true" ]; then
+              create_args+=(--prerelease)
+            fi
+            if [ "$tag_ref_exists" != "true" ]; then
+              DEFAULT_BRANCH=$(gh api "repos/$GITHUB_REPOSITORY" --jq '.default_branch')
+              create_args+=(--target "$DEFAULT_BRANCH")
+            fi
+
+            gh release create "$TAG" \
+              release-assets/Flick-Windows-x86_64-setup.exe \
+              release-assets/Flick-Windows-x86_64-setup.exe.sha256 \
+              "${create_args[@]}"
+          fi
+
+          published_url=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq '.url')
+          {
+            echo "### Published Windows installer release"
+            echo ""
+            echo "- **Tag:** \`$TAG\`"
+            echo "- **Release:** $published_url"
+            echo "- **Installer SHA-256:** \`$installer_sha256\`"
+          } >> "$GITHUB_STEP_SUMMARY"

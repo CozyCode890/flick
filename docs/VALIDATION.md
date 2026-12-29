@@ -37,15 +37,18 @@ Addressed all four CodeRabbit round-3 review findings on PR #64:
 - Added `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` to `apps/desktop/src/main.rs` so release builds on Windows use the GUI subsystem and do not open a console window when launched from Explorer, Start Menu, or shortcuts. When invoked with CLI flags (`--help`, `-h`, `--version`, `-V`, `--smoke-test`, `--benchmark`, `--probe-disc-libraries`) in a Windows release build, `main()` calls `AttachConsole(ATTACH_PARENT_PROCESS)` so interactive terminal output still prints while leaving redirected stdio handles untouched.
 - Added `apps/desktop/build.rs` to generate a Win32 `.res` file from `packaging/windows/flick.ico` (`RT_ICON` entries + `RT_GROUP_ICON` ID `1`, matching GPUI's `LoadImageW` and Windows Shell) and link it into `flick.exe` on `windows`/`msvc` targets without external tools or extra crates, so Windows Explorer, the "Open with" menu, Taskbar, and Task Manager display the Flick icon.
 - Added `ApplicationIcon` (`{app}\flick.ico`) under `HKCU\Software\Flick\Capabilities` in `packaging/windows/flick.iss`.
+- Updated Windows CI workflow probes (`.github/workflows/package-windows-linux.yml`, `.github/workflows/release.yml`, `.github/workflows/upstream-windows-installer.yml`) to invoke `flick.exe --version` and `--probe-disc-libraries` via `Start-Process -Wait -PassThru -RedirectStandardOutput`, because PowerShell does not wait or populate `$LASTEXITCODE` for direct `&` calls to GUI-subsystem executables.
 
 **Checks** (Windows 10.0.26100, local):
 - `cargo fmt --all -- --check` passed.
 - `cargo clippy --locked -p flick --all-targets -- -D warnings` passed.
 - `cargo clippy --locked --release -p flick --bin flick -- -D warnings` (with Windows SDK `fxc.exe` via `GPUI_FXC_PATH`) passed, verifying the `not(debug_assertions)` Windows subsystem and `AttachConsole` path.
 - `cargo build --locked -p flick --bin flick` (debug desktop build) succeeded, and Win32 `shell32.dll` `ExtractIconEx` on `target/debug/flick.exe` confirmed 1 embedded icon group and extracted both large and small `HICON` handles.
+- `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1 -OutputDir target/package-windows` (full release desktop build + libmpv + 20 MSYS2 disc DLLs + BD-J JARs + Inno Setup 6) succeeded, producing `Flick-0.1.4-windows-x86_64-setup.exe` (55,685,927 bytes, SHA-256 `346b88468e4fb283c2b4bd4cd2905897b1ab3e8ed1656b47dfaabd17d52b1d55`).
+- Verified staged release `flick.exe`: PE Optional Header Subsystem = `2` (`IMAGE_SUBSYSTEM_WINDOWS_GUI`), `ExtractIconEx` = 1 embedded icon group (large + small `HICON` extracted), and `Start-Process -Wait -PassThru -RedirectStandardOutput` on `--probe-disc-libraries` exited `0` with `libdvdnav`, `libbluray`, and `libbluray-j2se-1.5.0.jar` loaded from the package.
 - `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-package-script.ps1` passed (PowerShell AST syntax, ICO validation, Inno Setup 6 dummy-staging compile, repackage script E2E + negative tests, workflow stale-zip check, `[Setup]`/`[InstallDelete]` manifest check, and `flick:` protocol ownership guard check).
 
-**Not done locally:** full release binary build (`cargo build --release`), live Windows installer install/reinstall, Explorer "Open with" menu visual check, and interactive GUI playback.
+**Not done locally:** live Windows installer install/reinstall, Explorer "Open with" menu visual check, and interactive GUI playback.
 
 ### PR #64 Windows installer review fixes (round 2), on 2026-12-29
 

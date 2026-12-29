@@ -298,8 +298,11 @@ jobs:
             -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "Silent install failed with exit code $($proc.ExitCode)" }
           $exe = Join-Path $package 'flick.exe'
-          $json = & $exe --probe-disc-libraries
-          $code = $LASTEXITCODE
+          $probeOut = Join-Path $env:RUNNER_TEMP 'flick-probe-disc-libraries.json'
+          $proc = Start-Process -FilePath $exe -ArgumentList '--probe-disc-libraries' `
+            -RedirectStandardOutput $probeOut -Wait -PassThru -NoNewWindow
+          $code = $proc.ExitCode
+          $json = if (Test-Path -LiteralPath $probeOut) { Get-Content -LiteralPath $probeOut -Raw } else { '' }
           Write-Host $json
           if ($code -ne 0) { throw "Flick could not load its disc libraries ($code)" }
           $probe = $json | ConvertFrom-Json

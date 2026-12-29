@@ -6,8 +6,8 @@
 // keeps the built value. A release the build saw but GitHub no longer has
 // (404, or no DMG) switches the download section back to build from source.
 
-import { DMG, LATEST_CHECKSUM, OTHER_DOWNLOADS } from "../consts";
-import { fetchGitHub, formatCount, formatDate, formatSize, versionOf, type Fetched, type Release } from "../lib/github";
+import { DMG, LATEST_CHECKSUM, OTHER_DOWNLOADS, RELEASES } from "../consts";
+import { fetchGitHub, formatCount, formatDate, formatSize, versionOf, type Download, type Fetched, type Release } from "../lib/github";
 import { setHeroRelease } from "./hero";
 
 const CACHE_KEY = "flick-github-v4";
@@ -57,8 +57,29 @@ function setText(id: string, text: string): void {
   if (el) el.textContent = text;
 }
 
+function setWindowsRelease(file: Download | undefined): void {
+  const available = Boolean(file);
+  setHref('[data-release-file="windows"]', file ? file.url : RELEASES);
+  for (const el of document.querySelectorAll<HTMLElement>('[data-release-file-sub="windows"]')) {
+    el.textContent = available ? "64-bit" : "Build from source";
+  }
+  if (file) {
+    const meta = file.size ? `installer, libmpv inside · ${formatSize(file.size)}` : "installer, libmpv inside";
+    for (const el of document.querySelectorAll<HTMLElement>('[data-release-file-meta="windows"]')) {
+      el.textContent = meta;
+    }
+  }
+  for (const el of document.querySelectorAll<HTMLElement>('[data-release-available="windows"]')) {
+    el.hidden = !available;
+  }
+  for (const el of document.querySelectorAll<HTMLElement>('[data-release-missing="windows"]')) {
+    el.hidden = available;
+  }
+}
+
 function showRelease(section: HTMLElement | null, release: Release | null): void {
   setHeroRelease(release);
+  setWindowsRelease(release?.others?.windows);
   if (!release) {
     if (section) section.dataset.release = "none";
     setHref("[data-release-checksum]", LATEST_CHECKSUM);

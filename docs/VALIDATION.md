@@ -6,6 +6,26 @@ The audit and implementation artifacts from 2026-10-25 (screenshots, measurement
 
 ## Evidence by revision
 
+### PR #64 Windows installer review fixes (round 2), on 2026-12-29
+
+Addressed all six CodeRabbit round-2 review findings on PR #64:
+- Guarded `HKCU\Software\Classes\flick` deletion in `RemoveFlickAssociations` (`packaging/windows/flick.iss`) with `FlickProtocolOwnedByThisInstall`, verifying `HKCU\Software\Classes\flick\shell\open\command` resolves to `{app}\flick.exe` before deleting the key, and added static verification in `packaging/windows/test-package-script.ps1`.
+- Kept initial playable stream URLs selected in a regular non-continuous queue (`Queue::select_url`/`Queue::replace_url`, `follow_stream_queue`, and `queue_launch_media` in `apps/desktop/src/queue.rs`, `apps/desktop/src/ui.rs`, and `apps/desktop/src/player_extras.rs`) so later launch items are reachable by `Queue::next()` and `--play-and-exit` does not quit early.
+- Extended `up_next` (`UpNext::Queued` / `UpNext::File` in `apps/desktop/src/ui.rs`, `apps/desktop/src/player_ui.rs`, and `apps/desktop/src/library_files_ui.rs`) and EOF progression so queued `Location::Url` entries open via `open_queue_item` while preserving local episode fallback.
+- Unified incoming open requests (`OPEN_REQUESTS` + `open_incoming_requests` in `apps/desktop/src/ui.rs`) to preserve argument order across `flick:` links, direct URLs, and local paths while dropping refused `flick:` links.
+- Rendered both Windows card states in `apps/website/src/components/Download.astro` and toggled them live in `setWindowsRelease()` / `showRelease()` (`apps/website/src/scripts/github.ts`), keeping `flick-github-v4` `readCache()` validation and global `[hidden] { display: none !important; }`.
+- Updated `docs/PACKAGING.md` to note that `.github/workflows/release.yml` runs `scripts/package-windows.ps1 -SmokeVideo` on staged files before compiling the installer, followed by only silent install and `--probe-disc-libraries` on the installed app.
+
+**Checks** (Windows 10.0.26100, local):
+- `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-package-script.ps1` passed: PowerShell AST syntax, ICO validation (7 images, 36,964 bytes), Inno Setup 6 dummy-staging compile (`Flick-0.0.0-windows-x86_64-setup.exe`, 2,147,439 bytes), workflow stale-zip check, `[Setup]`/`[InstallDelete]` manifest check, and `[Code]` `flick:` protocol ownership guard check.
+- `pwsh -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-package-script.ps1` passed (same checks under PowerShell 7).
+- `cargo fmt --all -- --check` passed.
+- `cargo clippy --locked -p flick --all-targets -- -D warnings` passed.
+- Targeted Rust unit tests passed: `cargo test --locked -p flick --bin flick cli::tests` (3 passed), `flick_links` (6 passed), `queue::tests` (7 passed), `player_extras::tests` (4 passed), `up_next` (2 passed).
+- Node v26.15.0 verification script against `apps/website/src/components/Download.astro` and `apps/website/src/scripts/github.ts`: 6/6 cases passed (build-time missing -> live available with size and with `size: null`, build-time available -> live missing `others.windows` and `release: null`, `readCache()` rejection of stale `.zip` and lookalike URLs triggering live fetch, and acceptance of valid `Flick-Windows-x86_64-setup.exe` cached URL without fetching).
+
+**Not done locally:** release desktop build (`cargo build --release`), live Windows install/upgrade/uninstall execution, full Astro website build (`apps/website/node_modules` is not installed locally), and interactive GUI playback.
+
 ### PR #64 Windows installer review fixes, on 2026-12-29
 
 Addressed all five CodeRabbit review findings on PR #64:

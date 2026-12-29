@@ -114,6 +114,23 @@ impl Queue {
         self.current.is_some()
     }
 
+    pub fn select_url(&mut self, url: &str) -> bool {
+        self.current = self.items.iter().position(|item| {
+            matches!(&item.entry.location, Location::Url(existing) if existing == url)
+                && item.entry.start.is_none()
+                && item.entry.end.is_none()
+        });
+        self.current.is_some()
+    }
+
+    /// Starts a regular stream queue with `url` selected. Shuffle and repeat
+    /// stay as they were.
+    pub fn replace_url(&mut self, url: String) {
+        self.continuous = false;
+        self.set_items([Entry::new(Location::Url(url))]);
+        self.current = Some(0);
+    }
+
     pub fn select_id(&mut self, id: u64) -> bool {
         self.current = self.items.iter().position(|item| item.id == id);
         self.current.is_some()
@@ -430,5 +447,24 @@ mod tests {
                 &Location::Url("http://example.com/two.mp4".into()),
             ]
         );
+    }
+
+    #[test]
+    fn replace_url_selects_initial_stream_so_next_reaches_queued_media() {
+        let mut queue = Queue::default();
+        queue.replace_url("https://example.com/one.mp4".into());
+        assert_eq!(queue.current(), Some(0));
+        assert!(!queue.continuous);
+        assert_eq!(queue.next(), None);
+
+        queue.add_url("https://example.com/one.mp4".into());
+        queue.add_url("https://example.com/two.mp4".into());
+        assert_eq!(queue.items().len(), 2);
+        assert_eq!(queue.current(), Some(0));
+        assert_eq!(queue.next(), Some(1));
+        assert!(queue.select_url("https://example.com/two.mp4"));
+        assert_eq!(queue.current(), Some(1));
+        assert_eq!(queue.next(), None);
+        assert!(!queue.select_url("https://example.com/missing.mp4"));
     }
 }

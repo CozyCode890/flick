@@ -62,7 +62,13 @@ fn queue_launch_media(queue: &mut crate::queue::Queue, paths: &[PathBuf]) {
         match decode_flick_link(path) {
             FlickLink::Stream(url) => queue.add_url(url),
             FlickLink::Refused => {}
-            FlickLink::NotFlick => queue.add(path),
+            FlickLink::NotFlick => {
+                if let Some(url) = launch_stream_url(path) {
+                    queue.add_url(url);
+                } else {
+                    queue.add(path);
+                }
+            }
         }
     }
 }
@@ -726,6 +732,7 @@ mod tests {
                 PathBuf::from("FLICK://OPEN?url=http://example.com/b.mp4"),
                 PathBuf::from("flick://open?url=file:///etc/passwd"),
                 PathBuf::from("flick:bad"),
+                PathBuf::from("https://example.com/direct.mp4"),
                 PathBuf::from("/videos/c.mkv"),
             ],
         );
@@ -739,8 +746,33 @@ mod tests {
             vec![
                 &flick_core::playlist::Location::Url("https://example.com/a.mp4".into()),
                 &flick_core::playlist::Location::Url("http://example.com/b.mp4".into()),
+                &flick_core::playlist::Location::Url("https://example.com/direct.mp4".into()),
                 &flick_core::playlist::Location::File(PathBuf::from("/videos/c.mkv")),
             ]
+        );
+    }
+
+    #[test]
+    fn launch_queue_url_after_isolated_local_video_is_reachable_by_up_next() {
+        let mut queue = crate::queue::Queue::default();
+        let first = PathBuf::from("/videos/solo.mkv");
+        queue.replace(Vec::new(), &first, 1);
+        queue_launch_media(
+            &mut queue,
+            &[PathBuf::from(
+                "flick://open?url=https%3A%2F%2Fexample.com%2Fnext.mp4",
+            )],
+        );
+        assert!(!queue.continuous);
+        assert_eq!(queue.next(), Some(1));
+        let next = next_up(&queue, &crate::store::Settings::default(), Some(&first));
+        assert_eq!(
+            next,
+            Some(UpNext::Queued {
+                id: queue.items()[1].id,
+                title: "https://example.com/next.mp4".into(),
+                path: None,
+            })
         );
     }
 }

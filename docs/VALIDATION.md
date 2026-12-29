@@ -6,6 +6,21 @@ The audit and implementation artifacts from 2026-10-25 (screenshots, measurement
 
 ## Evidence by revision
 
+### Windows GUI subsystem and embedded executable icon, on 2026-12-29
+
+- Added `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` to `apps/desktop/src/main.rs` so release builds on Windows use the GUI subsystem and do not open a console window when launched from Explorer, Start Menu, or shortcuts. When invoked with CLI flags (`--help`, `-h`, `--version`, `-V`, `--smoke-test`, `--benchmark`, `--probe-disc-libraries`) in a Windows release build, `main()` calls `AttachConsole(ATTACH_PARENT_PROCESS)` so interactive terminal output still prints while leaving redirected stdio handles untouched.
+- Added `apps/desktop/build.rs` to generate a Win32 `.res` file from `packaging/windows/flick.ico` (`RT_ICON` entries + `RT_GROUP_ICON` ID `1`, matching GPUI's `LoadImageW` and Windows Shell) and link it into `flick.exe` on `windows`/`msvc` targets without external tools or extra crates, so Windows Explorer, the "Open with" menu, Taskbar, and Task Manager display the Flick icon.
+- Added `ApplicationIcon` (`{app}\flick.ico`) under `HKCU\Software\Flick\Capabilities` in `packaging/windows/flick.iss`.
+
+**Checks** (Windows 10.0.26100, local):
+- `cargo fmt --all -- --check` passed.
+- `cargo clippy --locked -p flick --all-targets -- -D warnings` passed.
+- `cargo clippy --locked --release -p flick --bin flick -- -D warnings` (with Windows SDK `fxc.exe` via `GPUI_FXC_PATH`) passed, verifying the `not(debug_assertions)` Windows subsystem and `AttachConsole` path.
+- `cargo build --locked -p flick --bin flick` (debug desktop build) succeeded, and Win32 `shell32.dll` `ExtractIconEx` on `target/debug/flick.exe` confirmed 1 embedded icon group and extracted both large and small `HICON` handles.
+- `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-package-script.ps1` passed (PowerShell AST syntax, ICO validation, Inno Setup 6 dummy-staging compile, repackage script E2E + negative tests, workflow stale-zip check, `[Setup]`/`[InstallDelete]` manifest check, and `flick:` protocol ownership guard check).
+
+**Not done locally:** full release binary build (`cargo build --release`), live Windows installer install/reinstall, Explorer "Open with" menu visual check, and interactive GUI playback.
+
 ### PR #64 Windows installer review fixes (round 2), on 2026-12-29
 
 Addressed all six CodeRabbit round-2 review findings on PR #64:

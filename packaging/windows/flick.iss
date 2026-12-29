@@ -116,6 +116,7 @@ Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueN
 Root: HKCU; Subkey: "Software\Flick"; Flags: uninsdeletekey; Tasks: associatefiles
 Root: HKCU; Subkey: "Software\Flick\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Flick"; Tasks: associatefiles
 Root: HKCU; Subkey: "Software\Flick\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Play videos, music, streams, and torrents"; Tasks: associatefiles
+Root: HKCU; Subkey: "Software\Flick\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\flick.ico"; Tasks: associatefiles
 
 ; Capabilities\FileAssociations
 Root: HKCU; Subkey: "Software\Flick\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mp4"; ValueData: "Flick.Video"; Tasks: associatefiles

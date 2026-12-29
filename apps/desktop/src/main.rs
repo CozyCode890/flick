@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod a11y;
 #[cfg(any(windows, target_os = "linux", test))]
 mod a11y_accesskit;
@@ -121,6 +123,21 @@ fn main() -> anyhow::Result<()> {
             )
         )
     });
+    #[cfg(all(windows, not(debug_assertions)))]
+    if command_line {
+        // Attach to the parent terminal so CLI flags still print when run
+        // interactively; Windows leaves already-redirected stdio handles alone.
+        const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn AttachConsole(process_id: u32) -> i32;
+        }
+        // SAFETY: attaching to the parent process's console is safe and fails
+        // harmlessly when launched without one.
+        unsafe {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
     match (!command_line).then(logs::open).flatten() {
         Some(file) => {
             use tracing_subscriber::fmt::writer::MakeWriterExt;

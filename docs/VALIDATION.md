@@ -6,6 +6,31 @@ The audit and implementation artifacts from 2026-10-25 (screenshots, measurement
 
 ## Evidence by revision
 
+### PR #64 Windows installer review fixes (round 3), on 2026-12-29
+
+Addressed all four CodeRabbit round-3 review findings on PR #64:
+- Removed unconditional `Flags: uninsdeletekey` from `HKCU\Software\Classes\flick` in `[Registry]` of `packaging/windows/flick.iss` and added ownership-guarded `CurUninstallStepChanged(usUninstall)` cleanup via `FlickProtocolOwnedByThisInstall`, matching `RemoveFlickAssociations`; extended `packaging/windows/test-package-script.ps1` to verify `[Registry]` has no `uninsdeletekey`/`uninsdeletevalue` on `Software\Classes\flick*`, both `RemoveFlickAssociations` and `CurUninstallStepChanged` guard deletion with `FlickProtocolOwnedByThisInstall`, and `[Code]` contains exactly 2 guarded deletions.
+- Preserved deferred `pending_queue` batches across both `open_playlist -> open_queue_item(0)` (applying immediately on synchronous stream opens and re-keying on async local opens, while dropping on parse/open errors) and transfer-delayed `open_prepared -> pending_open -> open_local` (including when `view == View::Player` triggers `Control::Library`) via `take_pending_queue_for_generation`, `rekey_pending_queue`, and `continue_pending_queue` in `apps/desktop/src/ui.rs` and `apps/desktop/src/playlist_ui.rs`.
+- Added `Queue::queue_batch` in `apps/desktop/src/queue.rs` and updated `queue_open_requests` (`apps/desktop/src/ui.rs`) and `queue_launch_media` (`apps/desktop/src/player_extras.rs`) so explicit launch/Open With batch items insert immediately after `current` in argument order ahead of inferred show episodes or folder neighbors (and append unique entries on continuous playlists), deduplicating and keeping shuffle restoration order intact.
+- Added `QUEUEABLE_SCHEMES`, `is_queueable_scheme`, and `is_queueable_url` in `apps/desktop/src/streams.rs` and unified `open_queue_item` (`apps/desktop/src/playlist_ui.rs`), `queueable_stream_url` and `queue_open_requests` (`apps/desktop/src/ui.rs`), and `queue_launch_media` (`apps/desktop/src/player_extras.rs`) on the shared policy (allowing remote stream schemes including `srt://` and `tcp://`, while rejecting local/capture/archive schemes such as `file://`, `dvd://`, `bd://`, `av://`, and `archive://`).
+
+**Checks** (Windows 10.0.26100, local):
+- Packaging checks (Windows PowerShell 5.1 & PowerShell 7):
+  - `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-package-script.ps1` passed (exit 0): PowerShell AST syntax, ICO validation (7 images, 36,964 bytes), Inno Setup 6 dummy-staging compile (`Flick-0.0.0-windows-x86_64-setup.exe`, 2,147,479 bytes), workflow stale-zip check, `[Setup]`/`[InstallDelete]` manifest check (20 disc DLLs + `libmpv-2.dll`, 19 license dirs), and `[Registry]`/`[Code]` `flick:` protocol ownership guard check.
+  - `pwsh -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-package-script.ps1` passed (exit 0; same checks under PowerShell 7).
+- Rust lint & formatting checks:
+  - `cargo fmt --all -- --check` passed (exit 0).
+  - `cargo clippy --locked -p flick --all-targets -- -D warnings` passed (exit 0).
+- Targeted Rust desktop unit tests (`cargo test --locked -p flick --bin flick ...`):
+  - `cli::tests`: 3 passed, 0 failed, 0 ignored.
+  - `flick_links`: 7 passed, 0 failed, 0 ignored.
+  - `queue::tests`: 10 passed, 0 failed, 0 ignored.
+  - `player_extras::tests`: 5 passed, 0 failed, 0 ignored.
+  - `up_next`: 2 passed, 0 failed, 0 ignored.
+  - `streams::tests`: 3 passed, 0 failed, 0 ignored.
+  - `pending_queue`: 4 passed, 0 failed, 0 ignored.
+
+**Not done locally:** full release desktop build (`cargo build --release`), live Windows install/upgrade/uninstall execution, and interactive GUI playback.
 ### PR #64 Windows installer review fixes (round 2), on 2026-12-29
 
 Addressed all six CodeRabbit round-2 review findings on PR #64:

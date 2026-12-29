@@ -57,6 +57,16 @@ pub fn remaining(duration: Duration) -> String {
     }
 }
 
+fn queue_launch_media(queue: &mut crate::queue::Queue, paths: &[PathBuf]) {
+    for path in paths {
+        match decode_flick_link(path) {
+            FlickLink::Stream(url) => queue.add_url(url),
+            FlickLink::Refused => {}
+            FlickLink::NotFlick => queue.add(path),
+        }
+    }
+}
+
 impl Flick {
     /// Starts or stops recording the playing stream into a new file.
     pub(super) fn toggle_record(&mut self, cx: &mut Context<Self>) {
@@ -152,8 +162,8 @@ impl Flick {
     /// repeat, fullscreen, picture in picture, and play-and-exit.
     pub(super) fn apply_launch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let launch = crate::cli::launch();
-        for path in launch.media_paths().iter().skip(1) {
-            self.queue.add(path);
+        if let Some(rest) = launch.media_paths().get(1..) {
+            queue_launch_media(&mut self.queue, rest);
         }
         if let Some(start) = launch.start {
             self.handle(Control::SeekTo(start), window, cx);
@@ -704,5 +714,33 @@ mod tests {
         // Settings without bookmarks load with none.
         let old: crate::store::Settings = serde_json::from_str("{}").unwrap();
         assert!(old.bookmarks.is_empty());
+    }
+
+    #[test]
+    fn flick_links_in_launch_queue_decode_streams_and_skip_refused() {
+        let mut queue = crate::queue::Queue::default();
+        queue_launch_media(
+            &mut queue,
+            &[
+                PathBuf::from("flick://open?url=https%3A%2F%2Fexample.com%2Fa.mp4"),
+                PathBuf::from("FLICK://OPEN?url=http://example.com/b.mp4"),
+                PathBuf::from("flick://open?url=file:///etc/passwd"),
+                PathBuf::from("flick:bad"),
+                PathBuf::from("/videos/c.mkv"),
+            ],
+        );
+        let locations: Vec<_> = queue
+            .items()
+            .iter()
+            .map(|item| &item.entry.location)
+            .collect();
+        assert_eq!(
+            locations,
+            vec![
+                &flick_core::playlist::Location::Url("https://example.com/a.mp4".into()),
+                &flick_core::playlist::Location::Url("http://example.com/b.mp4".into()),
+                &flick_core::playlist::Location::File(PathBuf::from("/videos/c.mkv")),
+            ]
+        );
     }
 }

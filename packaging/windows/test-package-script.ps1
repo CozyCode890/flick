@@ -3,6 +3,8 @@
 #   2. Structural ICO validation on packaging/windows/flick.ico.
 #   3. Inno Setup 6.3+ dummy-staging compile of packaging/windows/flick.iss.
 #   4. Stale Windows zip reference check on GitHub Actions workflows.
+#   5. Inno Setup [Setup] and [InstallDelete] manifest checks against
+#      scripts/fetch-windows-disc-libraries.ps1.
 param(
     [string]$IsccPath = ""
 )
@@ -152,4 +154,161 @@ foreach ($wf in $workflows) {
     }
 }
 Write-Host '  Workflows clean.'
+
+# 5. Inno Setup [Setup] and [InstallDelete] manifest checks
+Write-Host 'Checking packaging/windows/flick.iss [Setup] and [InstallDelete] manifest...'
+$fetchScriptPath = Join-Path $root 'scripts\fetch-windows-disc-libraries.ps1'
+if (-not (Test-Path $fetchScriptPath)) {
+    throw "Disc library manifest script not found: $fetchScriptPath"
+}
+$fetchErrors = $null
+$fetchAst = [System.Management.Automation.Language.Parser]::ParseFile($fetchScriptPath, [ref]$null, [ref]$fetchErrors)
+if ($fetchErrors -and $fetchErrors.Count -gt 0) {
+    $details = ($fetchErrors | Out-String)
+    throw "PowerShell syntax error(s) in ${fetchScriptPath}:`n$details"
+}
+
+$packagesAssignment = $fetchAst.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+    $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+    $node.Left.VariablePath.UserPath -eq 'Packages'
+}, $true)
+if (-not $packagesAssignment) {
+    throw "Could not locate `$Packages assignment in $fetchScriptPath"
+}
+
+$packagesArrayExpr = $packagesAssignment.Right.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.ArrayExpressionAst]
+}, $false)
+if (-not $packagesArrayExpr) {
+    throw "Expected `@(...) array expression for `$Packages in $fetchScriptPath"
+}
+
+$packageEntryNodes = @()
+if ($packagesArrayExpr.SubExpression.Statements.Count -eq 1 -and
+    $packagesArrayExpr.SubExpression.Statements[0] -is [System.Management.Automation.Language.PipelineAst]) {
+    $expr = $packagesArrayExpr.SubExpression.Statements[0].PipelineElements[0].Expression
+    if ($expr -is [System.Management.Automation.Language.ArrayLiteralAst]) {
+        $packageEntryNodes = @($expr.Elements)
+    } elseif ($expr -is [System.Management.Automation.Language.ArrayExpressionAst]) {
+        $packageEntryNodes = @($expr)
+    }
+}
+
+$expectedPackages = New-Object System.Collections.Generic.List[string]
+$expectedDlls = New-Object System.Collections.Generic.List[string]
+foreach ($entryNode in $packageEntryNodes) {
+    if ($entryNode -isnot [System.Management.Automation.Language.ArrayExpressionAst]) {
+        throw "Unexpected non-array entry in `$Packages in $fetchScriptPath"
+    }
+    $entryPipeline = $entryNode.SubExpression.Statements[0]
+    $entryLiteral = $entryPipeline.PipelineElements[0].Expression
+    if ($entryLiteral -isnot [System.Management.Automation.Language.ArrayLiteralAst] -or $entryLiteral.Elements.Count -ne 4) {
+        throw "Expected 4-element tuple in `$Packages entry in $fetchScriptPath"
+    }
+    $pkgNameNode = $entryLiteral.Elements[0]
+    if ($pkgNameNode -isnot [System.Management.Automation.Language.StringConstantExpressionAst] -or [string]::IsNullOrWhiteSpace($pkgNameNode.Value)) {
+        throw "Invalid package name element in `$Packages in $fetchScriptPath"
+    }
+    $expectedPackages.Add($pkgNameNode.Value)
+
+    $dllNodes = $entryLiteral.Elements[3].FindAll({
+        param($node)
+        $node -is [System.Management.Automation.Language.StringConstantExpressionAst]
+    }, $true)
+    $entryDllCount = 0
+    foreach ($dllNode in $dllNodes) {
+        if (-not [string]::IsNullOrWhiteSpace($dllNode.Value)) {
+            $expectedDlls.Add($dllNode.Value)
+            $entryDllCount++
+        }
+    }
+    if ($entryDllCount -eq 0) {
+        throw "No DLLs parsed for package '$($pkgNameNode.Value)' in $fetchScriptPath"
+    }
+}
+
+if ($expectedPackages.Count -eq 0 -or $expectedDlls.Count -eq 0) {
+    throw "Failed to parse packages ($($expectedPackages.Count)) or DLLs ($($expectedDlls.Count)) from $fetchScriptPath"
+}
+
+$issSections = @{}
+$currentSection = ''
+foreach ($rawLine in (Get-Content -Path $issPath)) {
+    $trimmed = $rawLine.Trim()
+    if ([string]::IsNullOrWhiteSpace($trimmed) -or $trimmed.StartsWith(';')) {
+        continue
+    }
+    if ($trimmed -match '^\[([^\]]+)\]$') {
+        $currentSection = $Matches[1]
+        if (-not $issSections.ContainsKey($currentSection)) {
+            $issSections[$currentSection] = New-Object System.Collections.Generic.List[string]
+        }
+        continue
+    }
+    if ($currentSection) {
+        $issSections[$currentSection].Add($trimmed)
+    }
+}
+
+if (-not $issSections.ContainsKey('Setup') -or $issSections['Setup'].Count -eq 0) {
+    throw "Missing or empty [Setup] section in $issPath"
+}
+$changesAssocLines = @($issSections['Setup'] | Where-Object { $_ -match '^\s*ChangesAssociations\s*=' })
+if ($changesAssocLines.Count -eq 0) {
+    throw "Missing ChangesAssociations setting in [Setup] of $issPath"
+}
+foreach ($line in $changesAssocLines) {
+    if ($line -notmatch '^\s*ChangesAssociations\s*=\s*yes\s*$') {
+        throw "Expected 'ChangesAssociations=yes' in [Setup] of $issPath, found: $line"
+    }
+}
+
+if (-not $issSections.ContainsKey('InstallDelete') -or $issSections['InstallDelete'].Count -eq 0) {
+    throw "Missing or empty [InstallDelete] section in $issPath"
+}
+$installDeleteLines = $issSections['InstallDelete']
+
+foreach ($line in $installDeleteLines) {
+    if ($line -match '(?i)\*\.dll') {
+        throw "Broad *.dll wildcard is forbidden in [InstallDelete] of ${issPath}: $line"
+    }
+    if ($line -match '(?i)\{app\}\\libbluray-\*\.jar') {
+        throw "Broad {app}\libbluray-*.jar wildcard is forbidden in [InstallDelete] of ${issPath}: $line"
+    }
+    if ($line -match '(?i)Type:\s*filesandordirs\b' -and $line -match '(?i)Name:\s*"?\{app\}\\licenses(?:\\\*?)?"?(?:\s*;|$)') {
+        throw "Recursive filesandordirs directly on {app}\licenses is forbidden in [InstallDelete] of ${issPath}: $line"
+    }
+}
+
+$requiredEntries = New-Object System.Collections.Generic.List[string]
+$requiredEntries.Add('Type: files; Name: "{app}\libmpv-2.dll"; Check: FlickAlreadyInstalled')
+foreach ($dll in $expectedDlls) {
+    $requiredEntries.Add("Type: files; Name: `"{app}\$dll`"; Check: FlickAlreadyInstalled")
+}
+$requiredEntries.Add('Type: files; Name: "{app}\libbluray-j2se-*.jar"; Check: FlickAlreadyInstalled')
+$requiredEntries.Add('Type: files; Name: "{app}\libbluray-awt-*.jar"; Check: FlickAlreadyInstalled')
+foreach ($pkg in $expectedPackages) {
+    $requiredEntries.Add("Type: filesandordirs; Name: `"{app}\licenses\$pkg`"; Check: FlickAlreadyInstalled")
+}
+$requiredEntries.Add('Type: dirifempty; Name: "{app}\licenses"; Check: FlickAlreadyInstalled')
+
+foreach ($entry in $requiredEntries) {
+    if (-not $installDeleteLines.Contains($entry)) {
+        throw "Missing required [InstallDelete] entry in ${issPath}: $entry"
+    }
+}
+
+$dirIfEmptyIndex = $installDeleteLines.IndexOf('Type: dirifempty; Name: "{app}\licenses"; Check: FlickAlreadyInstalled')
+foreach ($pkg in $expectedPackages) {
+    $pkgEntry = "Type: filesandordirs; Name: `"{app}\licenses\$pkg`"; Check: FlickAlreadyInstalled"
+    $pkgIndex = $installDeleteLines.IndexOf($pkgEntry)
+    if ($pkgIndex -ge $dirIfEmptyIndex) {
+        throw "Expected '$pkgEntry' to appear before 'Type: dirifempty; Name: `"{app}\licenses`"; Check: FlickAlreadyInstalled' in $issPath"
+    }
+}
+
+Write-Host "  flick.iss [Setup] and [InstallDelete] manifest OK ($($expectedDlls.Count) disc DLLs + libmpv-2.dll, $($expectedPackages.Count) license dirs)."
 Write-Host 'All Windows installer packaging checks passed.'

@@ -1816,6 +1816,14 @@ impl Flick {
         if self.quitting {
             return;
         }
+        match decode_flick_link(&path) {
+            FlickLink::Stream(url) => {
+                self.open_stream(url, origin, window, cx);
+                return;
+            }
+            FlickLink::Refused => return,
+            FlickLink::NotFlick => {}
+        }
         if path
             .extension()
             .is_some_and(|v| v.eq_ignore_ascii_case("torrent"))
@@ -5537,21 +5545,63 @@ static OPEN_REQUESTS: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec
 
 static STREAM_REQUESTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+#[derive(Debug, PartialEq, Eq)]
+enum FlickLink {
+    Stream(String),
+    Refused,
+    NotFlick,
+}
+
+fn is_flick_link(text: &str) -> bool {
+    text.as_bytes()
+        .get(..6)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"flick:"))
+}
+
+fn decode_flick_link(path: &std::path::Path) -> FlickLink {
+    let Some(text) = path.to_str() else {
+        return FlickLink::NotFlick;
+    };
+    if !is_flick_link(text) {
+        return FlickLink::NotFlick;
+    }
+    match stream_url(text) {
+        Some(url) => FlickLink::Stream(url),
+        None => FlickLink::Refused,
+    }
+}
+
 /// Queues paths, links, and stream addresses from another launch of Flick
-/// (see `cli`), as files opened from Finder are.
+/// (see `cli`), as files opened from Finder are. `flick:` links are decoded
+/// into web stream requests; refused `flick:` links are dropped.
 pub fn queue_open_paths(paths: Vec<PathBuf>) {
-    OPEN_REQUESTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .extend(paths);
+    let mut streams = Vec::new();
+    let mut regular = Vec::new();
+    for path in paths {
+        match decode_flick_link(&path) {
+            FlickLink::Stream(url) => streams.push(url),
+            FlickLink::Refused => {}
+            FlickLink::NotFlick => regular.push(path),
+        }
+    }
+    if !streams.is_empty() {
+        STREAM_REQUESTS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(streams);
+    }
+    if !regular.is_empty() {
+        OPEN_REQUESTS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(regular);
+    }
 }
 
 /// Queues `file://` URLs (and magnet links) from the platform, and web
 /// links to play from `flick://open?url=` links.
 pub fn queue_open_urls(urls: Vec<String>) {
-    let (streams, files): (Vec<_>, Vec<_>) = urls
-        .into_iter()
-        .partition(|url| url.to_ascii_lowercase().starts_with("flick:"));
+    let (streams, files): (Vec<_>, Vec<_>) = urls.into_iter().partition(|url| is_flick_link(url));
     STREAM_REQUESTS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -5567,7 +5617,11 @@ pub fn queue_open_urls(urls: Vec<String>) {
 /// links are played, and only by loading them; nothing else is accepted.
 fn stream_url(url: &str) -> Option<String> {
     let url = reqwest::Url::parse(url).ok()?;
-    if url.scheme() != "flick" || url.host_str() != Some("open") {
+    if url.scheme() != "flick"
+        || !url
+            .host_str()
+            .is_some_and(|host| host.eq_ignore_ascii_case("open"))
+    {
         return None;
     }
     let (_, link) = url.query_pairs().find(|(key, _)| key == "url")?;
@@ -6005,6 +6059,14 @@ mod tests {
             stream_url("flick://open?url=http://example.com/a.mp4"),
             Some("http://example.com/a.mp4".to_owned())
         );
+        assert_eq!(
+            stream_url("FLICK://OPEN?url=https%3A%2F%2Fexample.com%2Fupper.mp4"),
+            Some("https://example.com/upper.mp4".to_owned())
+        );
+        assert_eq!(
+            stream_url("FlIcK://OpEn?url=http://example.com/mixed.mp4"),
+            Some("http://example.com/mixed.mp4".to_owned())
+        );
         for refused in [
             "flick://open?url=file:///etc/passwd",
             "flick://open?url=av://lavfi:anullsrc",
@@ -6016,6 +6078,88 @@ mod tests {
         ] {
             assert_eq!(stream_url(refused), None, "{refused}");
         }
+    }
+
+    #[test]
+    fn flick_links_decode_cold_start_paths() {
+        assert_eq!(
+            decode_flick_link(std::path::Path::new(
+                "flick://open?url=https%3A%2F%2Fexample.com%2Fvideo.mp4"
+            )),
+            FlickLink::Stream("https://example.com/video.mp4".into())
+        );
+        assert_eq!(
+            decode_flick_link(std::path::Path::new(
+                "FLICK://OPEN?url=http://example.com/live"
+            )),
+            FlickLink::Stream("http://example.com/live".into())
+        );
+        assert_eq!(
+            decode_flick_link(std::path::Path::new(
+                "flick://open?url=https://example.com/a.torrent"
+            )),
+            FlickLink::Stream("https://example.com/a.torrent".into())
+        );
+        for refused in [
+            "flick://open?url=file:///etc/passwd",
+            "flick://open?url=file:///etc/passwd.torrent",
+            "flick://delete?url=https://example.com/a.mp4",
+            "flick:bad",
+            "FLICK:bad",
+        ] {
+            assert_eq!(
+                decode_flick_link(std::path::Path::new(refused)),
+                FlickLink::Refused,
+                "{refused}"
+            );
+        }
+        for other in [
+            "/tmp/a.mp4",
+            "https://example.com/a.mp4",
+            "magnet:?xt=urn:btih:abc",
+            "é.mkv",
+        ] {
+            assert_eq!(
+                decode_flick_link(std::path::Path::new(other)),
+                FlickLink::NotFlick,
+                "{other}"
+            );
+        }
+    }
+
+    #[test]
+    fn flick_links_queue_open_paths_routes_streams_and_drops_refused() {
+        let _ = std::mem::take(&mut *STREAM_REQUESTS.lock().unwrap_or_else(|e| e.into_inner()));
+        let _ = std::mem::take(&mut *OPEN_REQUESTS.lock().unwrap_or_else(|e| e.into_inner()));
+
+        queue_open_paths(vec![
+            PathBuf::from("flick://open?url=https%3A%2F%2Fexample.com%2Fone.mp4"),
+            PathBuf::from("FLICK://OPEN?url=http://example.com/two.mp4"),
+            PathBuf::from("flick://open?url=file:///etc/passwd"),
+            PathBuf::from("flick://delete?url=https://example.com/no.mp4"),
+            PathBuf::from("flick:malformed"),
+            PathBuf::from("/tmp/movie.mkv"),
+            PathBuf::from("https://example.com/direct.mp4"),
+        ]);
+
+        let streams =
+            std::mem::take(&mut *STREAM_REQUESTS.lock().unwrap_or_else(|e| e.into_inner()));
+        let paths = std::mem::take(&mut *OPEN_REQUESTS.lock().unwrap_or_else(|e| e.into_inner()));
+
+        assert_eq!(
+            streams,
+            vec![
+                "https://example.com/one.mp4".to_owned(),
+                "http://example.com/two.mp4".to_owned(),
+            ]
+        );
+        assert_eq!(
+            paths,
+            vec![
+                PathBuf::from("/tmp/movie.mkv"),
+                PathBuf::from("https://example.com/direct.mp4"),
+            ]
+        );
     }
 
     #[test]

@@ -186,6 +186,7 @@ impl Queue {
         }
     }
 
+    #[cfg(test)]
     pub fn add_url(&mut self, url: String) {
         if !self
             .items
@@ -195,6 +196,78 @@ impl Queue {
             let item = self.item(Entry::new(Location::Url(url)));
             self.ordered.push(item.id);
             self.items.push(item);
+        }
+    }
+
+    /// Queues an explicit batch of entries (e.g. remaining launch/Open With
+    /// arguments).
+    ///
+    /// - For a continuous playlist (`self.continuous == true`), unique entries
+    ///   are appended at the end so the loaded playlist stays intact.
+    /// - For a regular file/stream queue (`self.continuous == false`), entries
+    ///   are inserted immediately after `self.current` in argument order,
+    ///   ahead of any automatically inferred episodes or folder neighbors.
+    pub fn queue_batch(&mut self, entries: impl IntoIterator<Item = Entry>) {
+        let is_whole = |entry: &Entry| entry.start.is_none() && entry.end.is_none();
+        if self.continuous {
+            for entry in entries {
+                if is_whole(&entry)
+                    && self
+                        .items
+                        .iter()
+                        .any(|item| item.entry.location == entry.location && is_whole(&item.entry))
+                {
+                    continue;
+                }
+                let item = self.item(entry);
+                self.ordered.push(item.id);
+                self.items.push(item);
+            }
+            return;
+        }
+
+        let mut start_at = self.current.map_or(0, |current| current + 1);
+        let mut at = start_at;
+        for entry in entries {
+            let whole = is_whole(&entry);
+            if whole
+                && self.playing().is_some_and(|item| {
+                    item.entry.location == entry.location && is_whole(&item.entry)
+                })
+            {
+                continue;
+            }
+            if whole
+                && self.items[start_at..at]
+                    .iter()
+                    .any(|item| item.entry.location == entry.location && is_whole(&item.entry))
+            {
+                continue;
+            }
+            if whole {
+                while let Some(index) = self.items.iter().enumerate().position(|(i, item)| {
+                    self.current != Some(i)
+                        && item.entry.location == entry.location
+                        && is_whole(&item.entry)
+                }) {
+                    self.remove(index);
+                    if index < start_at {
+                        start_at -= 1;
+                    }
+                    if index < at {
+                        at -= 1;
+                    }
+                }
+            }
+            let item = self.item(entry);
+            let ordered_at = at
+                .checked_sub(1)
+                .and_then(|prev| self.items.get(prev))
+                .and_then(|prev| self.ordered.iter().position(|id| *id == prev.id))
+                .map_or(0, |pos| pos + 1);
+            self.ordered.insert(ordered_at, item.id);
+            self.items.insert(at, item);
+            at += 1;
         }
     }
 
@@ -466,5 +539,139 @@ mod tests {
         assert_eq!(queue.current(), Some(1));
         assert_eq!(queue.next(), None);
         assert!(!queue.select_url("https://example.com/missing.mp4"));
+    }
+
+    #[test]
+    fn queue_batch_places_explicit_items_before_inferred_episodes() {
+        let mut queue = Queue::default();
+        queue.replace(
+            paths(&["Show.S01E01.mkv", "Show.S01E02.mkv", "Show.S01E03.mkv"]),
+            Path::new("Show.S01E01.mkv"),
+            1,
+        );
+        queue.queue_batch([
+            Entry::new(Location::Url("https://example.com/next.mp4".into())),
+            Entry::new(Location::File(PathBuf::from("Show.S01E03.mkv"))),
+            Entry::new(Location::File(PathBuf::from("Show.S01E01.mkv"))),
+            Entry::new(Location::Url("https://example.com/next.mp4".into())),
+            Entry::new(Location::File(PathBuf::from("bonus.mkv"))),
+        ]);
+
+        let locations: Vec<_> = queue
+            .items()
+            .iter()
+            .map(|item| &item.entry.location)
+            .collect();
+        assert_eq!(
+            locations,
+            vec![
+                &Location::File(PathBuf::from("Show.S01E01.mkv")),
+                &Location::Url("https://example.com/next.mp4".into()),
+                &Location::File(PathBuf::from("Show.S01E03.mkv")),
+                &Location::File(PathBuf::from("bonus.mkv")),
+                &Location::File(PathBuf::from("Show.S01E02.mkv")),
+            ]
+        );
+        assert_eq!(queue.current(), Some(0));
+        assert_eq!(queue.next(), Some(1));
+
+        // Toggling shuffle restores the exact post-batch queue order.
+        let expected: Vec<_> = queue
+            .items()
+            .iter()
+            .map(|item| item.entry.location.clone())
+            .collect();
+        queue.set_shuffle(true, 42);
+        queue.set_shuffle(false, 42);
+        let restored: Vec<_> = queue
+            .items()
+            .iter()
+            .map(|item| item.entry.location.clone())
+            .collect();
+        assert_eq!(restored, expected);
+        assert_eq!(queue.current(), Some(0));
+    }
+
+    #[test]
+    fn queue_batch_moves_earlier_items_and_deduplicates_within_batch() {
+        let mut queue = Queue::default();
+        queue.replace(
+            paths(&["Show.S01E01.mkv", "Show.S01E02.mkv", "Show.S01E03.mkv"]),
+            Path::new("Show.S01E02.mkv"),
+            1,
+        );
+        assert_eq!(queue.current(), Some(1));
+
+        queue.queue_batch([
+            Entry::new(Location::Url("https://example.com/first.mp4".into())),
+            Entry::new(Location::File(PathBuf::from("Show.S01E01.mkv"))),
+            Entry::new(Location::Url("https://example.com/first.mp4".into())),
+        ]);
+
+        let locations: Vec<_> = queue
+            .items()
+            .iter()
+            .map(|item| &item.entry.location)
+            .collect();
+        assert_eq!(
+            locations,
+            vec![
+                &Location::File(PathBuf::from("Show.S01E02.mkv")),
+                &Location::Url("https://example.com/first.mp4".into()),
+                &Location::File(PathBuf::from("Show.S01E01.mkv")),
+                &Location::File(PathBuf::from("Show.S01E03.mkv")),
+            ]
+        );
+        assert_eq!(queue.current(), Some(0));
+
+        let expected: Vec<_> = queue
+            .items()
+            .iter()
+            .map(|item| item.entry.location.clone())
+            .collect();
+        queue.set_shuffle(true, 99);
+        queue.set_shuffle(false, 99);
+        let restored: Vec<_> = queue
+            .items()
+            .iter()
+            .map(|item| item.entry.location.clone())
+            .collect();
+        assert_eq!(restored, expected);
+        assert_eq!(queue.current(), Some(0));
+    }
+
+    #[test]
+    fn queue_batch_appends_unique_entries_to_continuous_playlist() {
+        let mut queue = Queue::default();
+        queue.replace_entries(vec![
+            Entry::new(Location::File(PathBuf::from("track1.flac"))),
+            Entry::new(Location::File(PathBuf::from("track2.flac"))),
+        ]);
+        queue.select(Path::new("track1.flac"));
+        assert!(queue.continuous);
+
+        queue.queue_batch([
+            Entry::new(Location::File(PathBuf::from("track2.flac"))),
+            Entry::new(Location::Url("https://example.com/after.mp4".into())),
+            Entry::new(Location::Url("https://example.com/after.mp4".into())),
+            Entry::new(Location::File(PathBuf::from("extra.mkv"))),
+        ]);
+
+        let locations: Vec<_> = queue
+            .items()
+            .iter()
+            .map(|item| &item.entry.location)
+            .collect();
+        assert_eq!(
+            locations,
+            vec![
+                &Location::File(PathBuf::from("track1.flac")),
+                &Location::File(PathBuf::from("track2.flac")),
+                &Location::Url("https://example.com/after.mp4".into()),
+                &Location::File(PathBuf::from("extra.mkv")),
+            ]
+        );
+        assert_eq!(queue.current(), Some(0));
+        assert_eq!(queue.next(), Some(1));
     }
 }

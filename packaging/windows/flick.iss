@@ -159,7 +159,7 @@ Root: HKCU; Subkey: "Software\Classes\Flick.Url\DefaultIcon"; ValueType: string;
 Root: HKCU; Subkey: "Software\Classes\Flick.Url\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\flick.exe"" ""%1"""; Tasks: associatefiles
 
 ; Custom flick: URL scheme (never overwrite HKCU\Software\Classes\magnet directly)
-Root: HKCU; Subkey: "Software\Classes\flick"; ValueType: string; ValueName: ""; ValueData: "URL:Flick Protocol"; Flags: uninsdeletekey; Tasks: associatefiles
+Root: HKCU; Subkey: "Software\Classes\flick"; ValueType: string; ValueName: ""; ValueData: "URL:Flick Protocol"; Tasks: associatefiles
 Root: HKCU; Subkey: "Software\Classes\flick"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: associatefiles
 Root: HKCU; Subkey: "Software\Classes\flick\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\flick.ico"; Tasks: associatefiles
 Root: HKCU; Subkey: "Software\Classes\flick\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\flick.exe"" ""%1"""; Tasks: associatefiles
@@ -289,5 +289,13 @@ begin
   if (CurStep = ssPostInstall) and (not WizardIsTaskSelected('associatefiles')) then
   begin
     RemoveFlickAssociations;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usUninstall) and FlickProtocolOwnedByThisInstall then
+  begin
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\flick');
   end;
 end;

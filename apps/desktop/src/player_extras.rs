@@ -58,19 +58,38 @@ pub fn remaining(duration: Duration) -> String {
 }
 
 fn queue_launch_media(queue: &mut crate::queue::Queue, paths: &[PathBuf]) {
+    let mut entries = Vec::new();
     for path in paths {
         match decode_flick_link(path) {
-            FlickLink::Stream(url) => queue.add_url(url),
+            FlickLink::Stream(url) => {
+                if crate::streams::is_queueable_url(&url) {
+                    entries.push(flick_core::playlist::Entry::new(
+                        flick_core::playlist::Location::Url(url),
+                    ));
+                }
+            }
             FlickLink::Refused => {}
             FlickLink::NotFlick => {
                 if let Some(url) = launch_stream_url(path) {
-                    queue.add_url(url);
-                } else {
-                    queue.add(path);
+                    if crate::streams::is_queueable_url(&url) {
+                        entries.push(flick_core::playlist::Entry::new(
+                            flick_core::playlist::Location::Url(url),
+                        ));
+                    }
+                } else if !is_magnet(path)
+                    && !path
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("torrent"))
+                    && !path.is_dir()
+                {
+                    entries.push(flick_core::playlist::Entry::new(
+                        flick_core::playlist::Location::File(path.clone()),
+                    ));
                 }
             }
         }
     }
+    queue.queue_batch(entries);
 }
 
 impl Flick {
@@ -766,6 +785,56 @@ mod tests {
         assert!(!queue.continuous);
         assert_eq!(queue.next(), Some(1));
         let next = next_up(&queue, &crate::store::Settings::default(), Some(&first));
+        assert_eq!(
+            next,
+            Some(UpNext::Queued {
+                id: queue.items()[1].id,
+                title: "https://example.com/next.mp4".into(),
+                path: None,
+            })
+        );
+    }
+
+    #[test]
+    fn launch_queue_places_explicit_items_before_inferred_episodes_and_filters_schemes() {
+        let mut queue = crate::queue::Queue::default();
+        let ep1 = PathBuf::from("/shows/Show.S01E01.mkv");
+        let ep2 = PathBuf::from("/shows/Show.S01E02.mkv");
+        let ep3 = PathBuf::from("/shows/Show.S01E03.mkv");
+        queue.replace(vec![ep1.clone(), ep2.clone(), ep3.clone()], &ep1, 1);
+
+        queue_launch_media(
+            &mut queue,
+            &[
+                PathBuf::from("flick://open?url=https%3A%2F%2Fexample.com%2Fnext.mp4"),
+                PathBuf::from("srt://ingest.example.com:9000"),
+                PathBuf::from("tcp://stream.example.com:1234"),
+                PathBuf::from("bd:///Volumes/MOVIE"),
+                PathBuf::from("archive:///Users/a/clips.zip|/ep1.mkv"),
+                PathBuf::from("/videos/extra.mkv"),
+            ],
+        );
+
+        let locations: Vec<_> = queue
+            .items()
+            .iter()
+            .map(|item| &item.entry.location)
+            .collect();
+        assert_eq!(
+            locations,
+            vec![
+                &flick_core::playlist::Location::File(ep1.clone()),
+                &flick_core::playlist::Location::Url("https://example.com/next.mp4".into()),
+                &flick_core::playlist::Location::Url("srt://ingest.example.com:9000".into()),
+                &flick_core::playlist::Location::Url("tcp://stream.example.com:1234".into()),
+                &flick_core::playlist::Location::File(PathBuf::from("/videos/extra.mkv")),
+                &flick_core::playlist::Location::File(ep2),
+                &flick_core::playlist::Location::File(ep3),
+            ]
+        );
+        assert_eq!(queue.current(), Some(0));
+        assert_eq!(queue.next(), Some(1));
+        let next = next_up(&queue, &crate::store::Settings::default(), Some(&ep1));
         assert_eq!(
             next,
             Some(UpNext::Queued {

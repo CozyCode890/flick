@@ -428,7 +428,22 @@ foreach ($pkg in $expectedPackages) {
 Write-Host "  flick.iss [Setup] and [InstallDelete] manifest OK ($($expectedDlls.Count) disc DLLs + libmpv-2.dll, $($expectedPackages.Count) license dirs)."
 
 # 6. Inno Setup [Code] flick: protocol ownership guard check
-Write-Host 'Checking packaging/windows/flick.iss [Code] flick: protocol ownership guard...'
+Write-Host 'Checking packaging/windows/flick.iss [Registry] and [Code] flick: protocol ownership guard...'
+if (-not $issSections.ContainsKey('Registry') -or $issSections['Registry'].Count -eq 0) {
+    throw "Missing or empty [Registry] section in $issPath"
+}
+$flickProtocolRegistryLines = @($issSections['Registry'] | Where-Object {
+    $_ -match '(?i)\bSubkey\s*:\s*"?Software\\Classes\\flick(?:\\[^";]*)?"?(?:\s*;|$)'
+})
+if ($flickProtocolRegistryLines.Count -eq 0) {
+    throw "Missing HKCU\Software\Classes\flick entries in [Registry] of $issPath"
+}
+foreach ($line in $flickProtocolRegistryLines) {
+    if ($line -match '(?i)\b(?:uninsdeletekey|uninsdeletevalue)\b') {
+        throw "Unconditional uninstall deletion flag (uninsdeletekey/uninsdeletevalue) is forbidden on Software\Classes\flick in [Registry] of ${issPath}: $line"
+    }
+}
+
 if (-not $issSections.ContainsKey('Code') -or $issSections['Code'].Count -eq 0) {
     throw "Missing or empty [Code] section in $issPath"
 }
@@ -447,12 +462,38 @@ if ($ownerFnBody -notmatch "(?is)ExpandConstant\s*\(\s*'\{app\}\\flick\.exe'\s*\
 if ($ownerFnBody -notmatch '(?is)\bCompareText\s*\(') {
     throw "FlickProtocolOwnedByThisInstall in [Code] of $issPath must compare the resolved executable path with CompareText"
 }
-$deleteFlickMatches = [regex]::Matches($codeText, "(?i)RegDeleteKeyIncludingSubkeys\s*\(\s*HKCU\s*,\s*'Software\\Classes\\flick'\s*\)")
-if ($deleteFlickMatches.Count -ne 1) {
-    throw "Expected exactly one guarded deletion of HKCU\Software\Classes\flick in [Code] of $issPath, found $($deleteFlickMatches.Count)"
+
+$deleteFlickPattern = "(?i)RegDeleteKeyIncludingSubkeys\s*\(\s*HKCU\s*,\s*'Software\\Classes\\flick'\s*\)"
+
+$removeAssocMatch = [regex]::Match($codeText, '(?is)procedure\s+RemoveFlickAssociations\s*;.*?(?=\n(?:function|procedure)\s|\z)')
+if (-not $removeAssocMatch.Success) {
+    throw "Missing RemoveFlickAssociations procedure in [Code] of $issPath"
 }
-if ($codeText -notmatch "(?is)if\s+FlickProtocolOwnedByThisInstall\s+then\s+(?:begin\s+)?RegDeleteKeyIncludingSubkeys\s*\(\s*HKCU\s*,\s*'Software\\Classes\\flick'\s*\)") {
-    throw "RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\flick') in [Code] of $issPath must be guarded by FlickProtocolOwnedByThisInstall"
+$removeAssocBody = $removeAssocMatch.Value
+$removeAssocDeletes = [regex]::Matches($removeAssocBody, $deleteFlickPattern)
+if ($removeAssocDeletes.Count -ne 1) {
+    throw "Expected exactly one deletion of HKCU\Software\Classes\flick in RemoveFlickAssociations of $issPath, found $($removeAssocDeletes.Count)"
 }
-Write-Host '  flick.iss [Code] flick: protocol ownership guard OK.'
+if ($removeAssocBody -notmatch "(?is)if\s+\(?\s*FlickProtocolOwnedByThisInstall\s*\)?\s+then\s+(?:begin\s+)?RegDeleteKeyIncludingSubkeys\s*\(\s*HKCU\s*,\s*'Software\\Classes\\flick'\s*\)") {
+    throw "RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\flick') in RemoveFlickAssociations of $issPath must be guarded by FlickProtocolOwnedByThisInstall"
+}
+
+$uninstallFnMatch = [regex]::Match($codeText, '(?is)procedure\s+CurUninstallStepChanged\s*\(\s*CurUninstallStep\s*:\s*TUninstallStep\s*\)\s*;.*?(?=\n(?:function|procedure)\s|\z)')
+if (-not $uninstallFnMatch.Success) {
+    throw "Missing CurUninstallStepChanged(CurUninstallStep: TUninstallStep) procedure in [Code] of $issPath"
+}
+$uninstallFnBody = $uninstallFnMatch.Value
+$uninstallDeletes = [regex]::Matches($uninstallFnBody, $deleteFlickPattern)
+if ($uninstallDeletes.Count -ne 1) {
+    throw "Expected exactly one deletion of HKCU\Software\Classes\flick in CurUninstallStepChanged of $issPath, found $($uninstallDeletes.Count)"
+}
+if ($uninstallFnBody -notmatch "(?is)if\s+\(?\s*CurUninstallStep\s*=\s*usUninstall\s*\)?\s+and\s+\(?\s*FlickProtocolOwnedByThisInstall\s*\)?\s+then\s+(?:begin\s+)?RegDeleteKeyIncludingSubkeys\s*\(\s*HKCU\s*,\s*'Software\\Classes\\flick'\s*\)") {
+    throw "CurUninstallStepChanged in [Code] of $issPath must guard RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\flick') with CurUninstallStep = usUninstall and FlickProtocolOwnedByThisInstall"
+}
+
+$deleteFlickMatches = [regex]::Matches($codeText, $deleteFlickPattern)
+if ($deleteFlickMatches.Count -ne 2) {
+    throw "Expected exactly two guarded deletions of HKCU\Software\Classes\flick in [Code] of $issPath (RemoveFlickAssociations and CurUninstallStepChanged), found $($deleteFlickMatches.Count)"
+}
+Write-Host '  flick.iss [Registry] and [Code] flick: protocol ownership guard OK.'
 Write-Host 'All Windows installer packaging checks passed.'

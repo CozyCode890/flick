@@ -449,6 +449,18 @@ pub(super) fn search_settings(query: &str, settings: &Settings) -> Vec<SettingHi
     hits.into_iter().map(|(.., hit)| hit).collect()
 }
 
+fn is_settings_searching(page: Page, query: &str) -> bool {
+    matches!(page, Page::Settings | Page::Shortcuts | Page::Messages) && !query.trim().is_empty()
+}
+
+fn resolved_page_heading(page: Page, section: SettingsSection, searching: bool) -> &'static str {
+    match page {
+        Page::Settings | Page::Shortcuts | Page::Messages if searching => tr("Search"),
+        Page::Settings => section.title(),
+        page => page.title(),
+    }
+}
+
 impl Flick {
     /// Settings fills the window: its categories replace the library in the
     /// sidebar, and the toolbar's search finds settings.
@@ -469,17 +481,18 @@ impl Flick {
     /// The page's heading: a category's name in Settings, or Search while
     /// the toolbar's search lists settings.
     pub(super) fn page_heading(&self, cx: &App) -> &'static str {
-        match self.page {
-            _ if self.settings_searching(cx) => tr("Search"),
-            Page::Settings => self.settings_section.title(),
-            page => page.title(),
-        }
+        resolved_page_heading(
+            self.page,
+            self.settings_section,
+            self.settings_searching(cx),
+        )
     }
 
     /// Whether Settings lists what the toolbar's search finds in place of
     /// the page: the search has text, on any page of Settings.
     pub(super) fn settings_searching(&self, cx: &App) -> bool {
-        self.settings_mode() && !self.settings_search.read(cx).value().trim().is_empty()
+        self.settings_mode()
+            && is_settings_searching(self.page, self.settings_search.read(cx).value())
     }
 
     pub(super) fn show_settings_section(
@@ -879,5 +892,37 @@ mod tests {
                 Some(super::MORE_STYLES)
             );
         }
+    }
+
+    #[test]
+    fn settings_search_and_heading_apply_only_on_settings_pages_including_messages() {
+        for page in [
+            super::Page::Settings,
+            super::Page::Shortcuts,
+            super::Page::Messages,
+        ] {
+            assert!(super::is_settings_searching(page, "subtitle"), "{page:?}");
+            assert!(!super::is_settings_searching(page, "   "), "{page:?}");
+            assert_eq!(
+                super::resolved_page_heading(page, SettingsSection::Audio, true),
+                crate::i18n::tr("Search"),
+                "{page:?}"
+            );
+        }
+        for page in [super::Page::Home, super::Page::Downloads] {
+            assert!(!super::is_settings_searching(page, "subtitle"), "{page:?}");
+        }
+        assert_eq!(
+            super::resolved_page_heading(super::Page::Settings, SettingsSection::Audio, false),
+            SettingsSection::Audio.title()
+        );
+        assert_eq!(
+            super::resolved_page_heading(super::Page::Messages, SettingsSection::Advanced, false),
+            super::Page::Messages.title()
+        );
+        assert_eq!(
+            super::resolved_page_heading(super::Page::Home, SettingsSection::General, false),
+            super::Page::Home.title()
+        );
     }
 }

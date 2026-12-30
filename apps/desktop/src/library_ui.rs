@@ -3932,9 +3932,7 @@ impl Flick {
             .as_ref()
             .is_some_and(|menu| !self.transfer_menu_items(&menu.target).is_empty());
         // Nor is a Settings dropdown off Settings.
-        let settings = self.settings_menu.is_open()
-            && self.view == View::Library
-            && matches!(self.page, Page::Settings | Page::Shortcuts);
+        let settings = settings_menu_visible(self.settings_menu.is_open(), self.view, self.page);
         let open =
             self.card_menu.is_some() || self.remote_ui.menu.is_some() || transfer || settings;
         self.card_menu = None;
@@ -7046,6 +7044,12 @@ impl RowFigures {
     }
 }
 
+/// Whether Settings' dropdown is visible and can be closed by Escape or
+/// rendered above the page.
+pub(super) fn settings_menu_visible(menu_open: bool, view: View, page: Page) -> bool {
+    menu_open && view == View::Library && matches!(page, Page::Settings | Page::Shortcuts)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -8183,5 +8187,50 @@ mod tests {
         assert_eq!(state.show_unwatched(&data, &show), 1);
         data.mark_unwatched(&first);
         assert_eq!(state.show_unwatched(&data, &show), 2);
+    }
+
+    #[test]
+    fn settings_menu_is_only_visible_on_settings_and_shortcuts_in_library() {
+        use super::{Page, View};
+        assert!(super::settings_menu_visible(
+            true,
+            View::Library,
+            Page::Settings
+        ));
+        assert!(super::settings_menu_visible(
+            true,
+            View::Library,
+            Page::Shortcuts
+        ));
+        assert!(!super::settings_menu_visible(
+            false,
+            View::Library,
+            Page::Settings
+        ));
+        assert!(!super::settings_menu_visible(
+            false,
+            View::Library,
+            Page::Shortcuts
+        ));
+        assert!(!super::settings_menu_visible(
+            true,
+            View::Player,
+            Page::Settings
+        ));
+        assert!(!super::settings_menu_visible(
+            true,
+            View::Player,
+            Page::Shortcuts
+        ));
+        assert!(!super::settings_menu_visible(
+            true,
+            View::Library,
+            Page::Home
+        ));
+        assert!(!super::settings_menu_visible(
+            true,
+            View::Library,
+            Page::Messages
+        ));
     }
 }

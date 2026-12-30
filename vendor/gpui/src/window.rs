@@ -1135,14 +1135,10 @@ impl Window {
             Box::new(move || {
                 handle
                     .update(&mut cx, |_, window, _cx| {
-                        for (area, hitbox) in
-                            window.rendered_frame.window_control_hitboxes.iter().rev()
-                        {
-                            if window.mouse_hit_test.ids.contains(&hitbox.id) {
-                                return Some(*area);
-                            }
-                        }
-                        None
+                        hit_test_window_control(
+                            &window.rendered_frame.window_control_hitboxes,
+                            &window.mouse_hit_test.ids,
+                        )
                     })
                     .log_err()
                     .unwrap_or(None)
@@ -5139,5 +5135,53 @@ pub fn outline(
         border_widths: (1.).into(),
         border_color: border_color.into(),
         border_style,
+    }
+}
+
+fn hit_test_window_control(
+    window_control_hitboxes: &[(WindowControlArea, Hitbox)],
+    hit_ids: &[HitboxId],
+) -> Option<WindowControlArea> {
+    for (area, hitbox) in window_control_hitboxes.iter().rev() {
+        if hit_ids.contains(&hitbox.id) {
+            return Some(*area);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_hitbox(id: u64) -> Hitbox {
+        Hitbox {
+            id: HitboxId(id),
+            bounds: Bounds::default(),
+            content_mask: ContentMask {
+                bounds: Bounds::default(),
+            },
+            behavior: HitboxBehavior::Normal,
+        }
+    }
+
+    #[test]
+    fn window_control_hit_test_prefers_child_over_parent_drag() {
+        let drag_id = HitboxId(1);
+        let close_id = HitboxId(2);
+        let hitboxes = vec![
+            (WindowControlArea::Drag, test_hitbox(1)),
+            (WindowControlArea::Close, test_hitbox(2)),
+        ];
+
+        assert_eq!(
+            hit_test_window_control(&hitboxes, &[drag_id, close_id]),
+            Some(WindowControlArea::Close)
+        );
+        assert_eq!(
+            hit_test_window_control(&hitboxes, &[drag_id]),
+            Some(WindowControlArea::Drag)
+        );
+        assert_eq!(hit_test_window_control(&hitboxes, &[]), None);
     }
 }

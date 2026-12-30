@@ -42,6 +42,47 @@ enum Entry {
     Choice(usize),
 }
 
+/// Guard state for an open settings dropdown: the pending post-layout scroll
+/// target and the Return-key submit guard tied to the trigger button.
+#[derive(Default)]
+struct MenuGuardState {
+    /// The dropdown whose list Return chose from, while that key is down.
+    /// Focus is back on its button by the time the key comes up, however
+    /// long it is held, and GPUI presses a focused button on key-up, which
+    /// would open the list again.
+    submitted: Option<&'static str>,
+    /// The row to scroll to once the list has been laid out: GPUI scrolls
+    /// to a row by where the list was last drawn, which a list just opened
+    /// doesn't know yet.
+    scroll_after_layout: Rc<Cell<Option<usize>>>,
+}
+
+impl MenuGuardState {
+    fn set_pending_scroll(&self, row: Option<usize>) {
+        self.scroll_after_layout.set(row);
+    }
+
+    fn clear_pending_scroll(&self) {
+        self.scroll_after_layout.set(None);
+    }
+
+    fn on_close(&self) {
+        self.clear_pending_scroll();
+    }
+
+    fn mark_submitted(&mut self, trigger: Option<&'static str>) {
+        self.submitted = trigger;
+    }
+
+    fn consume_submitted(&mut self, trigger: &'static str) -> bool {
+        self.submitted.take() == Some(trigger)
+    }
+
+    fn return_released(&mut self) {
+        self.submitted = None;
+    }
+}
+
 /// The dropdown that is open, if any: the button that opened it, what it
 /// lists, its search field, its scroll position, and where the button was
 /// laid out this frame.
@@ -49,21 +90,13 @@ pub(super) struct SettingsMenu {
     open: Option<(&'static str, MenuKind)>,
     /// The open dropdown's name, which its list and search field go by.
     name: &'static str,
-    /// The dropdown whose list Return chose from, while that key is down.
-    /// Focus is back on its button by the time the key comes up, however
-    /// long it is held, and GPUI presses a focused button on key-up, which
-    /// would open the list again.
-    submitted: Option<&'static str>,
+    guard: MenuGuardState,
     filter: Entity<TextInput>,
     scroll: ScrollHandle,
     bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// Where each dropdown's button was last drawn, so a list is sized to
     /// the room under its button in the frame it opens.
     measured: Rc<std::cell::RefCell<std::collections::HashMap<&'static str, Bounds<Pixels>>>>,
-    /// The row to scroll to once the list has been laid out: GPUI scrolls
-    /// to a row by where the list was last drawn, which a list just opened
-    /// doesn't know yet.
-    scroll_after_layout: Rc<Cell<Option<usize>>>,
 }
 
 impl SettingsMenu {
@@ -77,18 +110,19 @@ impl SettingsMenu {
                 // current choice still waiting is dropped.
                 InputEvent::Changed => {
                     let menu = &this.settings_menu;
-                    menu.scroll_after_layout.set(None);
+                    menu.guard.clear_pending_scroll();
                     menu.scroll.set_offset(point(px(0.), px(0.)));
                     menu.scroll.scroll_to_item(0);
                 }
                 // Return chooses the best match.
                 InputEvent::Submit => {
                     if let Some(&entry) = this.settings_menu_entries(cx).first() {
-                        this.settings_menu.submitted = this
+                        let trigger = this
                             .settings_menu
                             .open
                             .as_ref()
                             .map(|(trigger, _)| *trigger);
+                        this.settings_menu.guard.mark_submitted(trigger);
                         this.pick_settings_menu(entry, window, cx);
                     }
                 }
@@ -99,18 +133,17 @@ impl SettingsMenu {
         Self {
             open: None,
             name: "",
-            submitted: None,
+            guard: MenuGuardState::default(),
             filter,
             scroll: ScrollHandle::new(),
             bounds: Rc::new(Cell::new(None)),
             measured: Rc::default(),
-            scroll_after_layout: Rc::default(),
         }
     }
 
     /// Closes the list without moving focus. True when one was open.
     pub(super) fn close(&mut self) -> bool {
-        self.scroll_after_layout.set(None);
+        self.guard.on_close();
         self.open.take().is_some()
     }
 
@@ -125,7 +158,7 @@ impl SettingsMenu {
     /// Return came up somewhere other than the dropdown's button, or the
     /// window lost the key, whose release then goes elsewhere.
     pub(super) fn return_released(&mut self) {
-        self.submitted = None;
+        self.guard.return_released();
     }
 
     fn is_open_at(&self, trigger: &str) -> bool {
@@ -257,7 +290,7 @@ impl Flick {
                     // The key-up of the Return that just chose from this
                     // dropdown's list.
                     if matches!(event, ClickEvent::Keyboard(click) if click.button == gpui::KeyboardButton::Enter)
-                        && this.settings_menu.submitted.take() == Some(id)
+                        && this.settings_menu.guard.consume_submitted(id)
                     {
                         return;
                     }
@@ -351,7 +384,7 @@ impl Flick {
         // GPUI scrolls to a row by where the list was last drawn, which a
         // list just opened doesn't know, so that waits for its first layout.
         let current = self.settings_menu_current(cx);
-        self.settings_menu.scroll_after_layout.set(current);
+        self.settings_menu.guard.set_pending_scroll(current);
         if searchable {
             self.settings_menu.filter.focus_handle(cx).focus(window);
         } else {
@@ -363,7 +396,7 @@ impl Flick {
 
     /// Closes the list and gives focus back to its button.
     pub(super) fn close_settings_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.settings_menu.scroll_after_layout.set(None);
+        self.settings_menu.guard.on_close();
         if let Some((trigger, _)) = self.settings_menu.open.take() {
             self.control_handle(&ElementId::from(trigger), cx)
                 .focus(window);
@@ -472,8 +505,7 @@ impl Flick {
         cx: &Context<Self>,
     ) -> Option<AnyElement> {
         let (trigger, kind) = self.settings_menu.open.as_ref()?;
-        if !matches!(self.page, Page::Settings | Page::Shortcuts)
-            || self.view != View::Library
+        if !super::library_ui::settings_menu_visible(true, self.view, self.page)
             || self.settings_searching(cx)
         {
             return None;
@@ -586,7 +618,7 @@ impl Flick {
             .child({
                 // After the list's first layout, scroll to the current
                 // choice again, now that GPUI knows where the list is.
-                let pending = self.settings_menu.scroll_after_layout.clone();
+                let pending = self.settings_menu.guard.scroll_after_layout.clone();
                 let scroll = self.settings_menu.scroll.clone();
                 let entity = cx.entity_id();
                 canvas(
@@ -685,9 +717,34 @@ impl Flick {
 #[cfg(test)]
 mod tests {
     use super::{
-        SUBTITLE_LANGUAGES, subtitle_code, subtitle_codes, subtitle_language_name, subtitle_search,
+        MenuGuardState, SUBTITLE_LANGUAGES, subtitle_code, subtitle_codes, subtitle_language_name,
+        subtitle_search,
     };
     use crate::i18n::Language;
+
+    #[test]
+    fn closing_clears_pending_scroll_after_layout() {
+        let guard = MenuGuardState::default();
+        guard.set_pending_scroll(Some(7));
+        assert_eq!(guard.scroll_after_layout.get(), Some(7));
+        guard.on_close();
+        assert_eq!(guard.scroll_after_layout.get(), None);
+    }
+
+    #[test]
+    fn return_submit_guard_is_scoped_to_trigger_and_cleared_on_release() {
+        let mut guard = MenuGuardState::default();
+        guard.mark_submitted(Some("language"));
+        assert!(!guard.consume_submitted("subtitle-language"));
+
+        guard.mark_submitted(Some("language"));
+        assert!(guard.consume_submitted("language"));
+        assert!(!guard.consume_submitted("language"));
+
+        guard.mark_submitted(Some("language"));
+        guard.return_released();
+        assert!(!guard.consume_submitted("language"));
+    }
 
     #[test]
     fn subtitle_codes_keep_their_order_once_each_in_lowercase() {

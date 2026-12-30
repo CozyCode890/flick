@@ -247,8 +247,8 @@ finally {
     }
 }
 
-# 5. Stale Windows zip reference check in GitHub Actions workflows
-Write-Host 'Checking GitHub Actions workflows for legacy Windows zip references...'
+# 5. Stale Windows zip reference and GUI-subsystem probe checks in GitHub Actions workflows
+Write-Host 'Checking GitHub Actions workflows for legacy Windows zip references and GUI-subsystem probes...'
 $legacyPatterns = @(
     ('Flick-Windows-x86_64' + '.zip'),
     ('Flick-*-windows-x86_64' + '.zip')
@@ -266,6 +266,48 @@ foreach ($wf in $workflows) {
         if ($content.Contains($pattern)) {
             throw "Legacy Windows zip reference '$pattern' found in $wf"
         }
+    }
+}
+
+$probeWorkflows = @(
+    (Join-Path $root '.github\workflows\package-windows-linux.yml'),
+    (Join-Path $root '.github\workflows\release.yml'),
+    (Join-Path $root '.github\workflows\upstream-windows-installer.yml')
+)
+$directFlickCallRegex = '(?i)(?:^|[\s=;(])&\s+(?:\$exe\b|\$flickExe\b|["''][^"'']*flick\.exe["'']|[^\s"''&]*flick\.exe\b)'
+foreach ($wf in $probeWorkflows) {
+    if (-not (Test-Path $wf)) {
+        throw "Workflow file not found: $wf"
+    }
+    $lines = Get-Content -Path $wf
+    $i = 0
+    while ($i -lt $lines.Count) {
+        $startLine = $i + 1
+        $raw = $lines[$i]
+        $trimmed = $raw.Trim()
+        if ($trimmed.StartsWith('#')) {
+            $i++
+            continue
+        }
+        $cmd = $raw
+        while ($cmd.TrimEnd().EndsWith('`') -and ($i + 1) -lt $lines.Count) {
+            $i++
+            $cmd = $cmd.TrimEnd().TrimEnd('`') + ' ' + $lines[$i].Trim()
+        }
+        if ($cmd -match $directFlickCallRegex) {
+            throw "Direct PowerShell '&' invocation of GUI-subsystem flick.exe is forbidden at ${wf}:${startLine}; use Start-Process -Wait -PassThru instead: $($cmd.Trim())"
+        }
+        $isMessageOnly = $cmd.Trim() -match '(?i)^(?:if\s*\([^)]*\)\s*\{\s*)?(?:throw|Write-Host|Write-Warning|Write-Error)\b'
+        $isWindowsProbe = (-not $isMessageOnly) -and (
+            ($cmd -match '(?i)--probe-disc-libraries\b') -or
+            (($cmd -match '(?i)--version\b') -and ($cmd -match '(?i)(?:\$exe\b|\$flickExe\b|flick\.exe\b)'))
+        )
+        if ($isWindowsProbe) {
+            if ($cmd -notmatch '(?i)\bStart-Process\b' -or $cmd -notmatch '(?i)-Wait\b' -or $cmd -notmatch '(?i)-PassThru\b') {
+                throw "Windows flick.exe probe at ${wf}:${startLine} must use Start-Process with -Wait and -PassThru: $($cmd.Trim())"
+            }
+        }
+        $i++
     }
 }
 Write-Host '  Workflows clean.'
@@ -496,4 +538,24 @@ if ($deleteFlickMatches.Count -ne 2) {
     throw "Expected exactly two guarded deletions of HKCU\Software\Classes\flick in [Code] of $issPath (RemoveFlickAssociations and CurUninstallStepChanged), found $($deleteFlickMatches.Count)"
 }
 Write-Host '  flick.iss [Registry] and [Code] flick: protocol ownership guard OK.'
+
+# 7. Windows GUI subsystem attribute and Default Apps ApplicationIcon checks
+Write-Host 'Checking Windows subsystem attribute and Default Apps ApplicationIcon...'
+$desktopMainPath = Join-Path $root 'apps\desktop\src\main.rs'
+if (-not (Test-Path -LiteralPath $desktopMainPath)) {
+    throw "Desktop entry point not found: $desktopMainPath"
+}
+$desktopMainContent = Get-Content -Raw -Path $desktopMainPath
+if ($desktopMainContent -notmatch '(?m)^\s*#!\[cfg_attr\(not\(debug_assertions\),\s*windows_subsystem\s*=\s*"windows"\)\]\s*$') {
+    throw "Missing '#![cfg_attr(not(debug_assertions), windows_subsystem = `"windows`")]' attribute in $desktopMainPath"
+}
+$appIconLines = @($issSections['Registry'] | Where-Object {
+    $_ -match '(?i)\bSubkey\s*:\s*"Software\\Flick\\Capabilities"' -and
+    $_ -match '(?i)\bValueName\s*:\s*"ApplicationIcon"' -and
+    $_ -match '(?i)\bValueData\s*:\s*"\{app\}\\flick\.ico"'
+})
+if ($appIconLines.Count -eq 0) {
+    throw "Missing ApplicationIcon = {app}\flick.ico under Software\Flick\Capabilities in [Registry] of $issPath"
+}
+Write-Host '  Windows subsystem attribute and ApplicationIcon OK.'
 Write-Host 'All Windows installer packaging checks passed.'

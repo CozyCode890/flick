@@ -782,12 +782,18 @@ impl PlatformWindow for WindowsWindow {
     fn zoom(&self) {
         unsafe {
             if IsWindowVisible(self.0.hwnd).as_bool() {
-                if self.0.state.borrow().is_fullscreen() {
-                    self.0.toggle_fullscreen();
-                } else if self.0.state.borrow().is_maximized() {
-                    ShowWindowAsync(self.0.hwnd, SW_NORMAL).ok().log_err();
-                } else {
-                    ShowWindowAsync(self.0.hwnd, SW_MAXIMIZE).ok().log_err();
+                let action = {
+                    let state = self.0.state.borrow();
+                    zoom_action(state.is_fullscreen(), state.is_maximized())
+                };
+                match action {
+                    ZoomAction::ExitFullscreen => self.0.toggle_fullscreen(),
+                    ZoomAction::Restore => {
+                        ShowWindowAsync(self.0.hwnd, SW_NORMAL).ok().log_err();
+                    }
+                    ZoomAction::Maximize => {
+                        ShowWindowAsync(self.0.hwnd, SW_MAXIMIZE).ok().log_err();
+                    }
                 }
             } else if let Some(status) = self.0.state.borrow_mut().initial_placement.as_mut() {
                 status.state = WindowOpenState::Maximized;
@@ -1380,11 +1386,36 @@ fn set_window_composition_attribute(hwnd: HWND, color: Option<Color>, state: u32
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ZoomAction {
+    ExitFullscreen,
+    Restore,
+    Maximize,
+}
+
+fn zoom_action(is_fullscreen: bool, is_maximized: bool) -> ZoomAction {
+    if is_fullscreen {
+        ZoomAction::ExitFullscreen
+    } else if is_maximized {
+        ZoomAction::Restore
+    } else {
+        ZoomAction::Maximize
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::ClickState;
+    use super::{ClickState, ZoomAction, zoom_action};
     use crate::{DevicePixels, MouseButton, point};
     use std::time::Duration;
+
+    #[test]
+    fn test_zoom_action() {
+        assert_eq!(zoom_action(true, false), ZoomAction::ExitFullscreen);
+        assert_eq!(zoom_action(true, true), ZoomAction::ExitFullscreen);
+        assert_eq!(zoom_action(false, true), ZoomAction::Restore);
+        assert_eq!(zoom_action(false, false), ZoomAction::Maximize);
+    }
 
     #[test]
     fn test_double_click_interval() {

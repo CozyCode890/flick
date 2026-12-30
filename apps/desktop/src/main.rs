@@ -88,6 +88,8 @@ mod video_wall;
 #[cfg(target_os = "linux")]
 mod wayland_video;
 mod web_remote;
+#[cfg(test)]
+mod win_icon_res;
 mod window_ext;
 #[cfg(target_os = "windows")]
 mod windows_video;

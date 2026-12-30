@@ -2482,6 +2482,14 @@ pub(super) fn revealing_row<T>(
     built
 }
 
+/// Records the first laid-out bounds for a revealed row, keeping the first
+/// match when multiple rows share a title.
+fn record_reveal_bounds(at: &RowBounds, rect: Bounds<Pixels>) {
+    if at.get().is_none() {
+        at.set(Some(rect));
+    }
+}
+
 /// A marker that records where the row, heading, or fold titled `title`
 /// is laid out, if it is the one being revealed. The first one laid out
 /// wins when two share a title.
@@ -2495,9 +2503,7 @@ pub(super) fn reveal_marker(title: &str) -> Option<AnyElement> {
     Some(
         canvas(
             move |rect, _, _| {
-                if at.get().is_none() {
-                    at.set(Some(rect));
-                }
+                record_reveal_bounds(&at, rect);
             },
             |_, _, _, _| {},
         )
@@ -3119,5 +3125,27 @@ mod tests {
         assert!(other.knob.running_at(t0));
         // And it has stopped once the slide's time is up.
         assert!(!other.knob.running_at(t0 + crate::motion::SWITCH_SLIDE));
+    }
+
+    #[test]
+    fn reveal_bounds_keeps_first_matching_row_and_clears_target() {
+        let at: super::RowBounds = std::rc::Rc::default();
+        let first = gpui::Bounds::new(
+            gpui::point(gpui::px(0.), gpui::px(120.)),
+            gpui::size(gpui::px(400.), gpui::px(44.)),
+        );
+        let second = gpui::Bounds::new(
+            gpui::point(gpui::px(0.), gpui::px(360.)),
+            gpui::size(gpui::px(400.), gpui::px(44.)),
+        );
+        super::record_reveal_bounds(&at, first);
+        super::record_reveal_bounds(&at, second);
+        assert_eq!(at.get(), Some(first));
+
+        super::revealing_row(Some((gpui::SharedString::from("Folder"), at)), || {
+            assert!(super::reveal_marker("Folder").is_some());
+            assert!(super::reveal_marker("Other").is_none());
+        });
+        assert!(super::reveal_marker("Folder").is_none());
     }
 }

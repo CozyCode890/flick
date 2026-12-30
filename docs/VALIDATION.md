@@ -6,6 +6,26 @@ The audit and implementation artifacts from 2026-10-25 (screenshots, measurement
 
 ## Evidence by revision
 
+### Workspace lints, architecture constraints, and proven regression guards, on 2026-12-30
+
+- **Workspace lints & constraints (`ff799ff`):** added `[workspace.lints.rust]` and `[workspace.lints.clippy]` in root `Cargo.toml` wired to all 10 workspace members (`[lints] workspace = true`), added `clippy.toml` (`msrv = "1.99"`, disallowed `std::env::set_var`/`remove_var`, `reqwest::get`, `LinkedList`) and `rustfmt.toml`, added `scripts/check-architecture.py` (crate boundary + local-only transfer/fetch test isolation) and `scripts/check-windows-scripts.ps1` (PowerShell AST/static lint + `packaging/windows/flick.iss` invariants), fixed nullable env var guards in `scripts/package-windows.ps1`, and wired both checks into `.github/workflows/ci.yml`.
+- **Proven `/bug-guard` regression guards:** added and independently RED -> GREEN verified 8 regression guards covering Windows CI GUI-subsystem probes (`packaging/windows/test-package-script.ps1`), Windows `.res` icon generation + `windows_subsystem` + `ApplicationIcon` (`apps/desktop/src/win_icon_res.rs`, `apps/desktop/build.rs`, `apps/desktop/src/main.rs`, `packaging/windows/test-package-script.ps1`), GPUI reverse window-control hit testing (`vendor/gpui/src/window.rs`), GPUI Windows `zoom` action (`vendor/gpui/src/platform/windows/window.rs`), Settings dropdown `MenuGuardState` (`apps/desktop/src/select_ui.rs`), `record_reveal_bounds` first-row-wins (`apps/desktop/src/chrome_ui.rs`), `settings_menu_visible` (`apps/desktop/src/library_ui.rs`), and `is_settings_searching` / `resolved_page_heading` (`apps/desktop/src/settings_nav.rs`).
+
+**Checks** (Windows 10.0.26100, local):
+- **Static & lint checks:**
+  - `cargo fmt --all -- --check` passed (exit 0).
+  - `cargo clippy --locked --all-targets -- -D warnings` passed (exit 0).
+  - `cargo clippy --locked --workspace --exclude flick --all-targets -- -D warnings` passed (exit 0).
+  - `python scripts/check-architecture.py` passed (exit 0).
+  - `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-windows-scripts.ps1` passed (exit 0; 10 PowerShell scripts + `packaging/windows/flick.iss`).
+  - `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-package-script.ps1` passed (exit 0; PowerShell AST, ICO validation, ISCC dummy compile, repackage E2E + negative tests, workflow zip + GUI-subsystem probe checks, `flick.iss` `[Setup]`/`[InstallDelete]`/`[Registry]`/`[Code]` checks, `windows_subsystem` and `ApplicationIcon` checks).
+- **Unit & backend tests:**
+  - `cargo test --locked --all-targets` passed (exit 0; all workspace unit and loopback integration suites passed with 0 failures, including 699 passed / 53 ignored in `flick` and local-only `flick-torrent` / `flick-serve` transfer suites).
+  - `cargo test --manifest-path vendor/gpui/Cargo.toml --target-dir target/gpui-tests --lib window_control` (1 passed, 0 failed) and `zoom_action` (1 passed, 0 failed).
+  - All 8 regression guards were independently proven RED by temporarily reintroducing each bug and observing the exact expected failure, then restored and verified GREEN.
+
+**Not done locally:** full release desktop build (`cargo build --release`), live Windows installer execution, and interactive GUI desktop playback.
+
 ### Windows title bar drag and maximize/restore window controls, on 2026-12-29
 
 - `vendor/gpui/src/platform/windows/window.rs`: implemented `WindowsWindow::start_window_move` via `ReleaseCapture` + `PostMessageW(..., WM_SYSCOMMAND, SC_MOVE | HTCAPTION, 0)` so dragging the title bar (and PiP window) moves the window natively on Windows even when a focusable ancestor prevents default on mouse down, and updated `WindowsWindow::zoom` to toggle between `SW_MAXIMIZE` and `SW_NORMAL` (or exit fullscreen via `toggle_fullscreen`) instead of always calling `SW_MAXIMIZE`.

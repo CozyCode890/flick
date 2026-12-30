@@ -1198,7 +1198,7 @@ mod tests {
         let open = Arc::new(AtomicUsize::new(0));
         let most = Arc::new(AtomicUsize::new(0));
         {
-            let (open, most) = (open.clone(), most.clone());
+            let (open, most) = (open, most.clone());
             thread::spawn(move || {
                 for stream in listener.incoming() {
                     let Ok(mut stream) = stream else { continue };

@@ -786,15 +786,15 @@ mod tests {
 
     const AUTH: &str = "Bearer 0123456789abcdef";
 
-    fn fixture() -> Arc<Vec<u8>> {
+    fn fixture() -> Arc<[u8]> {
         fixture_from(0x1234_5678, 3 * 1024 * 1024)
     }
 
     /// `length` non-repeating bytes, different for each seed, so a
     /// misplaced range or a spliced file shows.
-    fn fixture_from(seed: u32, length: usize) -> Arc<Vec<u8>> {
+    fn fixture_from(seed: u32, length: usize) -> Arc<[u8]> {
         let mut state = seed;
-        Arc::new(
+        Arc::from(
             (0..length)
                 .map(|_| {
                     state ^= state << 13;
@@ -802,7 +802,7 @@ mod tests {
                     state ^= state << 5;
                     state as u8
                 })
-                .collect(),
+                .collect::<Vec<_>>(),
         )
     }
 
@@ -818,7 +818,7 @@ mod tests {
         if_ranges: Mutex<Vec<(String, Option<String>)>>,
         requests: AtomicUsize,
         /// Bodies by request path; others get the server's default body.
-        bodies: Mutex<std::collections::HashMap<String, Arc<Vec<u8>>>>,
+        bodies: Mutex<std::collections::HashMap<String, Arc<[u8]>>>,
         /// Send no `ETag`.
         no_etag: AtomicBool,
         /// Serve the range even when `If-Range` does not match, as a
@@ -836,7 +836,7 @@ mod tests {
 
     /// Serves `body` (or a path's own in [`Behaviour::bodies`]) with range,
     /// `ETag`, and `If-Range` support, 401 without [`AUTH`].
-    fn server(body: Arc<Vec<u8>>, behaviour: Arc<Behaviour>) -> String {
+    fn server(body: Arc<[u8]>, behaviour: Arc<Behaviour>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         thread::spawn(move || {
@@ -880,7 +880,7 @@ mod tests {
                         .if_ranges
                         .lock()
                         .unwrap()
-                        .push((path.clone(), if_range.clone()));
+                        .push((path, if_range.clone()));
                     let etag = if behaviour.no_etag.load(Ordering::SeqCst) {
                         String::new()
                     } else {
@@ -1156,8 +1156,8 @@ mod tests {
     /// Interrupts a copy of `before`, changes the server's file to `after`,
     /// keeps again, and returns the copy and the Range headers seen.
     fn keep_across_a_change(
-        before: Arc<Vec<u8>>,
-        after: Arc<Vec<u8>>,
+        before: Arc<[u8]>,
+        after: Arc<[u8]>,
         behaviour: Arc<Behaviour>,
     ) -> (Vec<u8>, Vec<Option<String>>) {
         let dir = tempfile::tempdir().unwrap();

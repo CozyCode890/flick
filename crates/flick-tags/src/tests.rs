@@ -244,7 +244,7 @@ fn cover_edits_preserve_non_cover_pictures() {
     write(
         &path,
         &TagEdits {
-            cover: Some(Some(cover.clone())),
+            cover: Some(Some(cover)),
             ..TagEdits::default()
         },
     )

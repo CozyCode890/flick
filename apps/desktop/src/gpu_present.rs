@@ -679,6 +679,8 @@ struct SubtitleLayers {
 /// view's top-left corner.
 #[derive(Clone)]
 pub struct SubtitleImage {
+    // Thin pointer required by `Arc::into_raw` for `CGDataProviderCreateWithData`.
+    #[allow(clippy::rc_buffer)]
     pub pixels: std::sync::Arc<Vec<u8>>,
     pub width: usize,
     pub height: usize,

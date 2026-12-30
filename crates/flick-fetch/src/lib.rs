@@ -470,7 +470,7 @@ mod tests {
     async fn web_pages_at_video_addresses_fall_back_to_yt_dlp() -> Result<()> {
         use http::tests::{Behavior, serve};
         let (origin, _, server) = serve(
-            std::sync::Arc::new(b"<html>a page</html>".to_vec()),
+            std::sync::Arc::from(b"<html>a page</html>".as_slice()),
             Behavior {
                 content_type: Some("text/html; charset=UTF-8"),
                 ..Default::default()

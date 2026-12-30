@@ -1362,7 +1362,7 @@ impl Flick {
             {
                 remote.set_poster(id, png);
             }
-            self.web_remote_poster = poster_id.clone();
+            self.web_remote_poster = poster_id;
         }
         let mut status = self.web_remote_status();
         status.poster_id = self.web_remote_poster.clone();
@@ -4823,7 +4823,7 @@ impl Flick {
         }
         let shown = crate::announce::Shown {
             page: (self.view == View::Library).then(|| self.page.title().to_owned()),
-            title: self.file_loaded.then(|| self.playing_title().to_string()),
+            title: self.file_loaded.then(|| self.playing_title()),
             paused: self.snapshot.paused,
             volume: (!self.snapshot.muted).then(|| self.snapshot.volume.round().max(0.) as u32),
             status: self.status.as_ref().map(|(text, _)| text.to_string()),

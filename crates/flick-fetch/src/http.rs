@@ -1037,7 +1037,7 @@ pub(crate) mod tests {
     /// A plain-HTTP loopback server for one byte string, recording request
     /// headers. Tests pass a client without `https_only`.
     pub(crate) async fn serve(
-        body: Arc<Vec<u8>>,
+        body: Arc<[u8]>,
         behavior: Behavior,
     ) -> (String, Arc<Mutex<Vec<String>>>, tokio::task::JoinHandle<()>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1063,7 +1063,7 @@ pub(crate) mod tests {
 
     async fn respond(
         mut stream: tokio::net::TcpStream,
-        body: Arc<Vec<u8>>,
+        body: Arc<[u8]>,
         behavior: Behavior,
         first: bool,
         log: Arc<Mutex<Vec<String>>>,
@@ -1158,8 +1158,8 @@ pub(crate) mod tests {
         let _ = stream.shutdown().await;
     }
 
-    pub(crate) fn content(len: usize) -> Arc<Vec<u8>> {
-        Arc::new((0..len).map(|i| (i * 7 % 251) as u8).collect())
+    pub(crate) fn content(len: usize) -> Arc<[u8]> {
+        Arc::from((0..len).map(|i| (i * 7 % 251) as u8).collect::<Vec<_>>())
     }
 
     pub(crate) fn sha1_hex(bytes: &[u8]) -> String {
@@ -2296,7 +2296,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn web_pages_are_not_saved_as_files() -> Result<()> {
-        let body = Arc::new(b"<!doctype html><title>File page</title>".to_vec());
+        let body: Arc<[u8]> = Arc::from(b"<!doctype html><title>File page</title>".as_slice());
         let (origin, _, server) = serve(
             body.clone(),
             Behavior {

@@ -2493,7 +2493,7 @@ pub(crate) mod tests {
             &*shown.text_streams,
             &[(2, "eng".to_owned()), (3, "fra".to_owned())]
         );
-        let french = shown.text.clone().unwrap();
+        let french = shown.text.unwrap();
         assert_eq!(french.size, (1920, 1080));
         assert_eq!(
             french.rect,

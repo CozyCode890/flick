@@ -23,7 +23,10 @@ pub struct Bitmap {
     pub height: u32,
     pub fit: Fit,
     /// Premultiplied BGRA, `width * 4` bytes a row, as Core Animation
-    /// takes it without conversion.
+    /// takes it without conversion. Kept as `Arc<Vec<u8>>` rather than
+    /// `Arc<[u8]>` so macOS `CGDataProviderCreateWithData` can pass a thin
+    /// pointer via `Arc::into_raw`.
+    #[allow(clippy::rc_buffer)]
     pub pixels: Arc<Vec<u8>>,
 }
 

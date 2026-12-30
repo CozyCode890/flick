@@ -478,9 +478,9 @@ bf7daa9c90d3f8e2e4547f55a7f82be764a8544d3b6106e55580b46021332166  ffmpeg-master-
             );
             let size = archive.len() as u64;
             let (archive_url, _, archive_server) =
-                serve(Arc::new(archive), Behavior::default()).await;
+                serve(Arc::from(archive), Behavior::default()).await;
             let (sums_url, _, sums_server) =
-                serve(Arc::new(sums.into_bytes()), Behavior::default()).await;
+                serve(Arc::from(sums.into_bytes()), Behavior::default()).await;
             let tools = root.path().join(format!("tools-{asset}"));
             let mut seen = Vec::new();
             let installed = install_from(
@@ -510,10 +510,10 @@ bf7daa9c90d3f8e2e4547f55a7f82be764a8544d3b6106e55580b46021332166  ffmpeg-master-
 
         let asset = "ffmpeg-master-latest-linux64-gpl.tar.xz";
         let archive = stand_in_archive(root.path(), asset, &PROGRAMS);
-        let (archive_url, _, archive_server) = serve(Arc::new(archive), Behavior::default()).await;
+        let (archive_url, _, archive_server) = serve(Arc::from(archive), Behavior::default()).await;
         let wrong = format!("{}  {asset}\n", "0".repeat(64));
         let (sums_url, _, sums_server) =
-            serve(Arc::new(wrong.into_bytes()), Behavior::default()).await;
+            serve(Arc::from(wrong.into_bytes()), Behavior::default()).await;
         let elsewhere = root.path().join("wrong-checksum");
         let error = install_from(
             &client,
@@ -534,9 +534,9 @@ bf7daa9c90d3f8e2e4547f55a7f82be764a8544d3b6106e55580b46021332166  ffmpeg-master-
         let incomplete = stand_in_archive(root.path(), asset, &["ffmpeg"]);
         let sums = format!("{}  {asset}\n", hex(&incomplete));
         let (archive_url, _, archive_server) =
-            serve(Arc::new(incomplete), Behavior::default()).await;
+            serve(Arc::from(incomplete), Behavior::default()).await;
         let (sums_url, _, sums_server) =
-            serve(Arc::new(sums.into_bytes()), Behavior::default()).await;
+            serve(Arc::from(sums.into_bytes()), Behavior::default()).await;
         let elsewhere = root.path().join("without-ffprobe");
         let error = install_from(
             &client,

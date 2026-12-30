@@ -1,0 +1,12 @@
+# Workspace Clippy configuration. Keep aligned with Cargo.toml's rust-version.
+msrv = "1.99"
+
+disallowed-methods = [
+    { path = "std::env::set_var", reason = "Mutating process environment variables is unsound in multi-threaded programs; pass configuration explicitly." },
+    { path = "std::env::remove_var", reason = "Mutating process environment variables is unsound in multi-threaded programs; pass configuration explicitly." },
+    { path = "reqwest::get", reason = "Creates a throwaway client without timeouts; use a configured reqwest::Client." },
+]
+
+disallowed-types = [
+    { path = "std::collections::LinkedList", reason = "Prefer Vec or VecDeque for cache locality." },
+]

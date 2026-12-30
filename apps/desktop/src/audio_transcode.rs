@@ -862,7 +862,7 @@ mod tests {
         assert_eq!(times[0].1, 1008, "the first time alone is 16 early");
         assert_eq!(fitted_start(&times, 144), Some(1024));
         // Frames after a gap are left out of the fit.
-        let mut gapped = times.clone();
+        let mut gapped = times;
         gapped[10].1 += 48_000;
         gapped[11].1 += 48_000;
         assert_eq!(fitted_start(&gapped, 144), Some(1024));

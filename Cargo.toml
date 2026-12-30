@@ -13,6 +13,37 @@ rust-version = "1.99"
 license = "MIT"
 repository = "https://github.com/MohtashamMurshid/flick"
 
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+non_ascii_idents = "deny"
+meta_variable_misuse = "warn"
+redundant_lifetimes = "warn"
+unit_bindings = "warn"
+unused_macro_rules = "warn"
+
+[workspace.lints.clippy]
+# Debugging and unfinished-code leftovers.
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+
+# Bug-catching and soundness lints.
+debug_assert_with_mut_call = "warn"
+empty_drop = "warn"
+fallible_impl_from = "warn"
+fn_to_numeric_cast_any = "warn"
+infinite_loop = "warn"
+lossy_float_literal = "warn"
+mem_forget = "warn"
+rc_buffer = "warn"
+rc_mutex = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+
+# High-signal maintainability and performance lints.
+inefficient_to_string = "warn"
+macro_use_imports = "warn"
+redundant_clone = "warn"
+
 # One version of each dependency for every member; members opt in with
 # `name.workspace = true`.
 [workspace.dependencies]

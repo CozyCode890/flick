@@ -587,7 +587,7 @@ async fn serve(
                         host: setup.host,
                         gate: setup.gate,
                         salt,
-                        backend: backend.clone(),
+                        backend,
                     };
                     Some((tokio::spawn(answer_transfers(requests, answerer)), keeping))
                 }
@@ -799,7 +799,7 @@ fn capabilities(settings: &TransferSettings) -> Vec<Capability> {
 /// Works the capabilities out again whenever the settings page changes the
 /// settings, until the server stops. A result is published only while the
 /// settings it was worked out from are still current.
-async fn keep_capabilities(gate: Arc<Mutex<Gate>>, publish: Published) {
+async fn keep_capabilities(gate: Arc<Mutex<Gate>>, publish: Published) -> ! {
     let changed = gate
         .lock()
         .unwrap_or_else(|e| e.into_inner())

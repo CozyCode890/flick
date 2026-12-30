@@ -2276,7 +2276,7 @@ mod tests {
         let (_temp, path, _entry) = fixture();
         let worker = LibraryFiles::start().unwrap();
         worker.sync(vec![TrackedFile {
-            path: path.clone(),
+            path,
             snapshot: 1,
             generation: 1,
             poster: None,
@@ -2937,7 +2937,7 @@ mod tests {
         assert_eq!(old.snapshot, 1);
         fs::write(&path, b"restored before old callback").unwrap();
         worker.sync(vec![TrackedFile {
-            path: path.clone(),
+            path,
             snapshot: 2,
             generation: 7,
             poster: None,

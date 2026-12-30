@@ -1247,9 +1247,9 @@ struct StateData {
     index: Bytes,
     /// With renditions, the video's media playlist and each audio one's.
     video: Bytes,
-    audio: Arc<Vec<Bytes>>,
+    audio: Arc<[Bytes]>,
     /// Fragments asked for of each audio rendition.
-    requests: Arc<Vec<AtomicUsize>>,
+    requests: Arc<[AtomicUsize]>,
     init: Bytes,
     stream: Arc<Mutex<Stream>>,
 }
@@ -1303,7 +1303,7 @@ fn request(name: &str) -> Option<Request> {
 pub struct Server {
     url: String,
     renditions: Vec<Rendition>,
-    requests: Arc<Vec<AtomicUsize>>,
+    requests: Arc<[AtomicUsize]>,
     task: JoinHandle<()>,
     runtime: Option<Runtime>,
 }
@@ -1323,8 +1323,12 @@ impl Server {
         let (cuts, end) = source.timeline();
         let renditions = source.renditions();
         let video = Bytes::from(playlist(&cuts, end, ""));
-        let requests: Arc<Vec<AtomicUsize>> =
-            Arc::new(renditions.iter().map(|_| AtomicUsize::new(0)).collect());
+        let requests: Arc<[AtomicUsize]> = Arc::from(
+            renditions
+                .iter()
+                .map(|_| AtomicUsize::new(0))
+                .collect::<Vec<_>>(),
+        );
         let state = StateData {
             requests: requests.clone(),
             index: if renditions.is_empty() {
@@ -1333,10 +1337,10 @@ impl Server {
                 Bytes::from(master(&renditions, source.bitrate(), source.has_video()))
             },
             video,
-            audio: Arc::new(
+            audio: Arc::from(
                 (0..renditions.len())
                     .map(|index| Bytes::from(playlist(&cuts, end, &format!("a{index}-"))))
-                    .collect(),
+                    .collect::<Vec<_>>(),
             ),
             init: Bytes::from(source.init(Part::Main)?),
             stream: Arc::new(Mutex::new(Stream {

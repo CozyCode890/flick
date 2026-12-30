@@ -1950,7 +1950,7 @@ mod tests {
         assert_eq!(old.data.music[0].path, Path::new("album/song.flac"));
         assert_eq!(old.data.recent.len(), 1);
         assert_eq!(old.data.library.len(), 1);
-        let mut data = old.data.clone();
+        let mut data = old.data;
         data.remember(Path::new("album/next.mp3"), 10., 90.);
         assert_eq!(data.recent.len(), 1);
         assert_eq!(data.library.len(), 1);

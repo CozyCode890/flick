@@ -1,0 +1,5 @@
+# Match Cargo.toml's Rust edition and existing workspace formatting defaults.
+edition = "2024"
+max_width = 100
+tab_spaces = 4
+newline_style = "Auto"

@@ -942,7 +942,7 @@ pub fn phase(state: TransferState) -> TransferPhase {
 pub struct TransferRows {
     salt: Salt,
     video_root: Option<PathBuf>,
-    relative: Mutex<HashMap<String, Arc<Vec<String>>>>,
+    relative: Mutex<HashMap<String, Arc<[String]>>>,
 }
 
 impl TransferRows {
@@ -966,7 +966,7 @@ impl TransferRows {
             .map(|snapshot| {
                 let relative = cache
                     .entry(snapshot.infohash.clone())
-                    .or_insert_with(|| Arc::new(relative_paths(session, &snapshot.infohash)))
+                    .or_insert_with(|| Arc::from(relative_paths(session, &snapshot.infohash)))
                     .clone();
                 let share = session.is_explicit_share(&snapshot.infohash);
                 self.row(snapshot, &relative, share)
@@ -2188,7 +2188,7 @@ mod tests {
             &file(dir.path().join("absent.txt"), false),
             false
         ));
-        assert!(!will_delete(&file(on_disk.clone(), true), true));
+        assert!(!will_delete(&file(on_disk, true), true));
 
         // The adapter reports canonical paths; the folder is canonicalized.
         let inside = dir.path().join("downloads").join("abc");

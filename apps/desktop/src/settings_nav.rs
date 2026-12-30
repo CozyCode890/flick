@@ -735,7 +735,6 @@ impl Flick {
                         let y = (offset.y - (row.top() - view.top() - above)).clamp(lowest, px(0.));
                         scroll.set_offset(gpui::point(offset.x, y));
                     }
-                    let this = this.clone();
                     window.on_next_frame(move |_, cx| {
                         this.update(cx, |this, cx| {
                             this.settings_reveal = None;

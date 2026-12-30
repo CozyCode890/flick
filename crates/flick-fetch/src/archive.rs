@@ -358,7 +358,7 @@ mod tests {
 
     #[tokio::test]
     async fn resolving_reads_the_metadata_response() -> Result<()> {
-        let body = Arc::new(fixture().to_string().into_bytes());
+        let body: Arc<[u8]> = Arc::from(fixture().to_string().into_bytes());
         let (origin, requests, server) = serve(body, Behavior::default()).await;
         let client = reqwest::Client::builder().no_proxy().build()?;
         let item = resolve_from(

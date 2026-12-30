@@ -5274,7 +5274,7 @@ mod tests {
                 std::slice::from_ref(&downloading),
                 std::slice::from_ref(&seeding)
             ),
-            vec![(id.clone(), "Show".to_owned())]
+            vec![(id, "Show".to_owned())]
         );
         // Already seeding at the previous poll, or a share: no news.
         let seen = std::slice::from_ref(&seeding);
@@ -5292,7 +5292,7 @@ mod tests {
         );
         let shared_new = TransferRow {
             share: true,
-            ..other.clone()
+            ..other
         };
         assert!(newly_seeding(seen, &[shared_new]).is_empty());
 

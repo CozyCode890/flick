@@ -884,12 +884,12 @@ pub(crate) mod tests {
             .map(|byte| format!("{byte:02x}"))
             .collect();
         let client = reqwest::Client::builder().no_proxy().build()?;
-        let (binary, _, binary_server) = serve(Arc::new(script), Behavior::default()).await;
+        let (binary, _, binary_server) = serve(Arc::from(script), Behavior::default()).await;
         let root = tempfile::tempdir()?;
         let cancel = CancellationToken::new();
 
         let good = format!("{hash}  yt-dlp_linux\n");
-        let (sums, _, sums_server) = serve(Arc::new(good.into_bytes()), Behavior::default()).await;
+        let (sums, _, sums_server) = serve(Arc::from(good.into_bytes()), Behavior::default()).await;
         let mut seen = Vec::new();
         let installed = install_from(
             &client,
@@ -909,7 +909,7 @@ pub(crate) mod tests {
         sums_server.abort();
 
         let bad = format!("{}  yt-dlp_linux\n", "0".repeat(64));
-        let (sums, _, sums_server) = serve(Arc::new(bad.into_bytes()), Behavior::default()).await;
+        let (sums, _, sums_server) = serve(Arc::from(bad.into_bytes()), Behavior::default()).await;
         let elsewhere = root.path().join("other");
         let error = install_from(
             &client,
@@ -941,12 +941,12 @@ pub(crate) mod tests {
         let body = content(200 * 1024);
         let size = body.len() as u64;
         let cut = 70 * 1024;
-        let hash: String = sha2::Sha256::digest(body.as_slice())
+        let hash: String = sha2::Sha256::digest(&*body)
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
         let sums = format!("{hash}  asset\n").into_bytes();
-        let (sums_url, _, sums_server) = serve(Arc::new(sums), Behavior::default()).await;
+        let (sums_url, _, sums_server) = serve(Arc::from(sums), Behavior::default()).await;
         let client = reqwest::Client::builder().no_proxy().build()?;
         let cancel = CancellationToken::new();
         let root = tempfile::tempdir()?;

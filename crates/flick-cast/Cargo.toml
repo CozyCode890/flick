@@ -27,3 +27,6 @@ tokio-util = { workspace = true, features = ["codec"] }
 rcgen.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true
+
+[lints]
+workspace = true

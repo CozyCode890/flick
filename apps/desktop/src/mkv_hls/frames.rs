@@ -750,7 +750,7 @@ mod tests {
             (*b"mp4a", 2, 48000)
         );
         assert_eq!(aac_config(&entry.config).unwrap(), (48000, 1024, 2));
-        let mut several = frame.clone();
+        let mut several = frame;
         several[6] |= 1;
         assert!(adts(&several).is_err());
     }

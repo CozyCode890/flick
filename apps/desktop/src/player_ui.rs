@@ -1023,7 +1023,7 @@ impl Flick {
                         let _ = moved.update(cx, |this, _| this.speed_hold.pointer_moved(x, y));
                     }
                 });
-                let released = flick.clone();
+                let released = flick;
                 window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                     if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
                         let _ = released.update(cx, |this, cx| {
@@ -1377,7 +1377,7 @@ impl Flick {
             (_, OpenCard::AudioOnly) => Some(
                 column()
                     .child(icon("audio-lines", 40., rgba(0xffffffb3)))
-                    .child(heading(title.to_string()))
+                    .child(heading(title))
                     .into_any_element(),
             ),
             (_, OpenCard::Opening | OpenCard::Failed) => None,

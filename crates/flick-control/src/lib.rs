@@ -140,7 +140,7 @@ impl ControlHandle {
 
     /// Replaces the queue. Its zero-based order defines the control indexes.
     pub fn set_queue(&self, queue: Vec<QueueItem>) {
-        let mut queue = Arc::new(queue);
+        let mut queue = Arc::from(queue);
         self.snapshots.send_modify(|snapshots| {
             std::mem::swap(&mut snapshots.queue, &mut queue);
             snapshots.queue_revision = snapshots.advance_revision();
@@ -149,7 +149,7 @@ impl ControlHandle {
 
     /// Replaces the library exposed to the browser and JSON API.
     pub fn set_library(&self, library: Vec<LibraryItem>) {
-        let mut library = Arc::new(library);
+        let mut library = Arc::from(library);
         self.snapshots.send_modify(|snapshots| {
             std::mem::swap(&mut snapshots.library, &mut library);
             snapshots.library_revision = snapshots.advance_revision();
@@ -184,8 +184,8 @@ impl Drop for ControlHandle {
 #[derive(Default)]
 struct Snapshots {
     status: Arc<Status>,
-    queue: Arc<Vec<QueueItem>>,
-    library: Arc<Vec<LibraryItem>>,
+    queue: Arc<[QueueItem]>,
+    library: Arc<[LibraryItem]>,
     posters: HashMap<String, Bytes>,
     queue_revision: u64,
     library_revision: u64,

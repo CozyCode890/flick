@@ -22,8 +22,14 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
+      - 'clippy.toml'
+      - 'rustfmt.toml'
+      - 'deny.toml'
       - 'knope.toml' # versions the crates in Cargo.lock
       - 'scripts/check-knope-crates.sh'
+      - 'scripts/check-architecture.py'
+      - 'scripts/*.ps1'
+      - 'packaging/windows/**'
       - '.github/workflows/ci.yml'
   pull_request:
     paths:
@@ -35,8 +41,14 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
+      - 'clippy.toml'
+      - 'rustfmt.toml'
+      - 'deny.toml'
       - 'knope.toml' # versions the crates in Cargo.lock
       - 'scripts/check-knope-crates.sh'
+      - 'scripts/check-architecture.py'
+      - 'scripts/*.ps1'
+      - 'packaging/windows/**'
       - '.github/workflows/ci.yml'
   workflow_dispatch:
 
@@ -75,18 +87,15 @@ jobs:
       - name: Check that knope.toml versions every workspace crate
         if: runner.os == 'Linux'
         run: bash scripts/check-knope-crates.sh
-      - name: Verify transfer dependency isolation
+      - name: Verify architecture and test isolation constraints
         shell: python
         run: |
-          import subprocess
-          # Everything but the desktop app (package `flick`): the shared crates
-          # and flick-serve must never pull in GPUI or a windowing stack.
-          tree = subprocess.check_output([
-              'cargo', 'tree', '--locked', '--workspace', '--exclude', 'flick',
-              '--edges', 'normal', '--prefix', 'none', '--format', '{p}'
-          ], text=True)
-          forbidden = ('gpui ', 'blade-graphics ', 'cocoa ', 'metal ', 'winit ')
-          assert not any(line.startswith(forbidden) for line in tree.splitlines()), tree
+          import runpy
+          runpy.run_path('scripts/check-architecture.py', run_name='__main__')
+      - name: Lint Windows PowerShell scripts and Inno Setup manifest
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/check-windows-scripts.ps1
       - name: Lint the crates and flick-serve
         run: cargo clippy --locked --workspace --exclude flick --all-targets -- -D warnings
       - name: Test transfers and the server using only loopback peers

@@ -931,7 +931,7 @@ impl Flick {
                 )
                 .into_any_element(),
             );
-            let password = settings.password.clone();
+            let password = settings.password;
             rows.push(
                 row(
                     &t,
@@ -1250,7 +1250,7 @@ impl Flick {
             (false, 1) => tr("1 script found; turn on to run it").to_owned(),
             (false, n) => trf("{0} scripts found; turn on to run them", &[&n]),
         };
-        let shown = folder.clone();
+        let shown = folder;
         row(
             &t,
             Some("keyboard"),

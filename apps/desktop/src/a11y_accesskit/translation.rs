@@ -593,7 +593,7 @@ mod tests {
         // the old region leaves the tree.
         translation.announce("Paused");
         translation.announce("Volume 80%");
-        assert!(translation.update(entries.clone(), bounds, 1., now, &mut published));
+        assert!(translation.update(entries, bounds, 1., now, &mut published));
         let delta = published.take_update().nodes;
         let (second, region) = delta
             .iter()
@@ -607,7 +607,7 @@ mod tests {
 
         // Later updates keep the last region under the root.
         let more = vec![
-            (home.clone(), source(Role::Tab, "Home")),
+            (home, source(Role::Tab, "Home")),
             (id("settings"), source(Role::Tab, "Settings")),
         ];
         assert!(translation.update(more, bounds, 1., now, &mut published));

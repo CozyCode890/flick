@@ -337,7 +337,7 @@ impl Services {
                     .join("Flick")
             });
         let config = TransferConfig {
-            download_dir: download_dir.clone(),
+            download_dir,
             state_dir: base.join("transfers"),
             listen_addr: (
                 if std::env::var_os("FLICK_LOCAL_TRANSFERS").is_some() {
@@ -1939,7 +1939,7 @@ pub fn deletion_list(listing: &TransferListing) -> Vec<String> {
 struct RemoteQueries {
     resolves: Arc<tokio::sync::Semaphore>,
     resolved: Arc<Mutex<VecDeque<(String, Instant, ResolvedTorrent)>>>,
-    paths: Arc<Mutex<HashMap<String, Arc<Vec<String>>>>>,
+    paths: Arc<Mutex<HashMap<String, Arc<[String]>>>>,
     /// Transfers paired Flicks started on this worker; their files may be
     /// deleted remotely wherever they are.
     started: Arc<Mutex<HashSet<String>>>,
@@ -2126,7 +2126,7 @@ async fn resolve_remote(
 /// Every transfer, with paths inside each torrent read once per infohash.
 fn list_transfers(
     session: &TransferSession,
-    cache: &Mutex<HashMap<String, Arc<Vec<String>>>>,
+    cache: &Mutex<HashMap<String, Arc<[String]>>>,
 ) -> Result<Vec<TransferListing>, QueryError> {
     let snapshots = session
         .snapshots()
@@ -2139,7 +2139,8 @@ fn list_transfers(
             let paths = match cache.get(&snapshot.infohash) {
                 Some(paths) => paths.clone(),
                 None => {
-                    let paths = Arc::new(torrent_paths(session, &snapshot.infohash));
+                    let paths: Arc<[String]> =
+                        Arc::from(torrent_paths(session, &snapshot.infohash));
                     if paths.len() == snapshot.files.len() {
                         cache.insert(snapshot.infohash.clone(), paths.clone());
                     }
@@ -2147,7 +2148,7 @@ fn list_transfers(
                 }
             };
             let paths = if paths.len() == snapshot.files.len() {
-                paths.as_ref().clone()
+                paths.to_vec()
             } else {
                 // Metadata not readable yet: the file names alone.
                 snapshot
@@ -2195,7 +2196,7 @@ async fn run_mutation(
     peers: Vec<std::net::SocketAddr>,
     events: mpsc::Sender<Event>,
     changed: Arc<tokio::sync::Notify>,
-    paths: Arc<Mutex<HashMap<String, Arc<Vec<String>>>>>,
+    paths: Arc<Mutex<HashMap<String, Arc<[String]>>>>,
     started: Arc<Mutex<HashSet<String>>>,
 ) -> Option<DownloadAcceptance> {
     let kind = std::mem::replace(&mut query.kind, QueryKind::Request(QueryRequest::List));
@@ -2363,7 +2364,7 @@ struct Removal<'a> {
 /// confirmation must match. Keep Files is never refused by them.
 async fn remove_remote(
     session: &TransferSession,
-    paths: &Mutex<HashMap<String, Arc<Vec<String>>>>,
+    paths: &Mutex<HashMap<String, Arc<[String]>>>,
     removal: Removal<'_>,
 ) -> QueryResult {
     let Removal {

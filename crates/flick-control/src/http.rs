@@ -242,7 +242,7 @@ impl ServerState {
         self.snapshots.borrow().status.clone()
     }
 
-    pub(crate) fn playlist(&self) -> (Arc<Status>, Arc<Vec<crate::QueueItem>>) {
+    pub(crate) fn playlist(&self) -> (Arc<Status>, Arc<[crate::QueueItem]>) {
         let snapshots = self.snapshots.borrow();
         (snapshots.status.clone(), snapshots.queue.clone())
     }

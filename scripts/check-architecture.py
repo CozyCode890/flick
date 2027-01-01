@@ -581,6 +581,101 @@ def check_desktop_module_boundaries() -> list[str]:
     return errors
 
 
+def check_workspace_manifests() -> list[str]:
+    """Enforce workspace-wide manifest conventions:
+    - Every member inherits `[lints] workspace = true`.
+    - Shared dependencies declared in root `[workspace.dependencies]` must use
+      `workspace = true` instead of duplicating versions.
+    - Every workspace member is registered in `knope.toml`'s `versioned_files`.
+    """
+    errors: list[str] = []
+    root_manifest = ROOT / "Cargo.toml"
+    knope_path = ROOT / "knope.toml"
+
+    ws_deps: set[str] = set()
+    in_ws_deps = False
+    for raw_line in root_manifest.read_text(encoding="utf-8").splitlines():
+        s = raw_line.strip()
+        if s == "[workspace.dependencies]":
+            in_ws_deps = True
+            continue
+        if in_ws_deps:
+            if s.startswith("["):
+                break
+            m = re.match(r"^([A-Za-z0-9_-]+)\s*=", s)
+            if m:
+                ws_deps.add(m.group(1))
+
+    knope_text = knope_path.read_text(encoding="utf-8") if knope_path.exists() else ""
+    member_manifests = sorted(
+        [
+            ROOT / "apps" / "desktop" / "Cargo.toml",
+            ROOT / "apps" / "serve" / "Cargo.toml",
+            *(ROOT / "crates").glob("*/Cargo.toml"),
+        ]
+    )
+
+    for manifest in member_manifests:
+        if not manifest.exists():
+            continue
+        text = manifest.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        section = ""
+        pkg_name: str | None = None
+        has_ws_lints = False
+
+        for line_no, raw_line in enumerate(lines, 1):
+            s = raw_line.strip()
+            if not s or s.startswith("#"):
+                continue
+            if s.startswith("["):
+                section = s
+                continue
+            if section == "[package]" and pkg_name is None:
+                m_pkg = re.match(r'^name\s*=\s*"([^"]+)"', s)
+                if m_pkg:
+                    pkg_name = m_pkg.group(1)
+            elif section == "[lints]":
+                if re.match(r"^workspace\s*=\s*true\b", s):
+                    has_ws_lints = True
+            elif "dependencies]" in section:
+                m_dep = re.match(r"^([A-Za-z0-9_-]+)(?:\.([A-Za-z0-9_-]+))?\s*=\s*(.+)$", s)
+                if m_dep:
+                    dep_name, subkey, rhs = m_dep.group(1), m_dep.group(2), m_dep.group(3)
+                    if dep_name in ws_deps:
+                        uses_ws = (subkey == "workspace" and rhs.startswith("true")) or (
+                            "workspace" in rhs and "true" in rhs
+                        )
+                        if not uses_ws:
+                            msg = (
+                                f"Dependency `{dep_name}` is pinned in root `[workspace.dependencies]`; "
+                                f"use `{dep_name}.workspace = true` (or `workspace = true`) instead of duplicating its version"
+                            )
+                            report_error(manifest, line_no, msg)
+                            errors.append(f"{manifest.relative_to(ROOT)}:{line_no}: {msg}")
+
+        if not has_ws_lints:
+            msg = "Workspace member must inherit workspace lints via `[lints]\\nworkspace = true`"
+            report_error(manifest, None, msg)
+            errors.append(f"{manifest.relative_to(ROOT)}: {msg}")
+
+        if pkg_name and knope_text:
+            knope_re = re.compile(
+                r'\{\s*path\s*=\s*"Cargo\.lock"\s*,\s*dependency\s*=\s*"'
+                + re.escape(pkg_name)
+                + r'"\s*\}'
+            )
+            if not knope_re.search(knope_text):
+                msg = (
+                    f"Workspace crate `{pkg_name}` ({manifest.relative_to(ROOT).as_posix()}) "
+                    "is missing from `knope.toml` `versioned_files`"
+                )
+                report_error(knope_path, None, msg)
+                errors.append(f"knope.toml: {msg}")
+
+    return errors
+
+
 def check_manifest_layering() -> list[str]:
     """Check direct [dependencies] in each crate manifest against WORKSPACE_CRATE_LAYERS."""
     errors: list[str] = []
@@ -629,6 +724,7 @@ def main() -> int:
     args = parser.parse_args()
 
     errors: list[str] = []
+    errors.extend(check_workspace_manifests())
     errors.extend(check_manifest_layering())
     errors.extend(check_desktop_module_boundaries())
     if not args.skip_cargo:

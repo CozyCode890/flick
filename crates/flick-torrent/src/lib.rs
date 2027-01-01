@@ -3,6 +3,11 @@
 //! Call asynchronous operations from a background Tokio runtime. One session
 //! owns a locked state directory. `completed_file` gates playback on verification.
 
+#![cfg_attr(
+    not(test),
+    warn(clippy::print_stdout, clippy::print_stderr, clippy::exit)
+)]
+
 use anyhow::{Context, Result, bail, ensure};
 use fs2::FileExt;
 use librqbit::{

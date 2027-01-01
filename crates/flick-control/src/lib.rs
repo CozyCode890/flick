@@ -9,6 +9,11 @@
 //! trusted network because both authentication schemes send the password in
 //! the request.
 
+#![cfg_attr(
+    not(test),
+    warn(clippy::print_stdout, clippy::print_stderr, clippy::exit)
+)]
+
 mod http;
 mod model;
 mod vlc;

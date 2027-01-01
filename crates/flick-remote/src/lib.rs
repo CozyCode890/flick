@@ -15,6 +15,11 @@
 //! - `web` lets pages on allowed origins use the server from a browser
 //!   (CORS and watch tickets); `tls` adds HTTPS on the same port for them.
 
+#![cfg_attr(
+    not(test),
+    warn(clippy::print_stdout, clippy::print_stderr, clippy::exit)
+)]
+
 pub mod auth;
 pub mod bind;
 pub mod cache;

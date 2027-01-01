@@ -6,6 +6,11 @@
 //! it fails or its cancellation token fires, it removes the partial files it
 //! created before returning. Finished files are never overwritten.
 
+#![cfg_attr(
+    not(test),
+    warn(clippy::print_stdout, clippy::print_stderr, clippy::exit)
+)]
+
 pub mod archive;
 pub mod ffmpeg;
 mod http;

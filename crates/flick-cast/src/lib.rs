@@ -10,6 +10,10 @@
 //! serves when the browser can't.
 
 #![deny(missing_docs)]
+#![cfg_attr(
+    not(test),
+    warn(clippy::print_stdout, clippy::print_stderr, clippy::exit)
+)]
 
 mod browser;
 pub mod castv2;

@@ -1,6 +1,11 @@
 //! Read media properties and embedded tags, edit tags, and group tracks into
 //! albums. File format support comes from Lofty; no audio is decoded.
 
+#![cfg_attr(
+    not(test),
+    warn(clippy::print_stdout, clippy::print_stderr, clippy::exit)
+)]
+
 mod library;
 
 pub use library::{Album, AlbumTrack, albums_by_artist, artists, group_albums};

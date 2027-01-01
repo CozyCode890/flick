@@ -435,6 +435,152 @@ def check_link_download_test_isolation() -> list[str]:
     return errors
 
 
+DESKTOP_SRC = ROOT / "apps" / "desktop" / "src"
+
+DESKTOP_NO_GPUI_MODULES = (
+    "playback.rs",
+    "playback_actor.rs",
+    "services.rs",
+    "remote_serve.rs",
+    "remote_discovery.rs",
+    "remote_keep.rs",
+    "remote_quality.rs",
+    "notify.rs",
+    "store.rs",
+    "store/index.rs",
+    "store/persistence.rs",
+    "store/remote.rs",
+    "store/torrent_integrity.rs",
+    "model.rs",
+    "queue.rs",
+    "source.rs",
+    "streams.rs",
+)
+
+DESKTOP_PLAYBACK_CORE_MODULES = (
+    "playback.rs",
+    "av_engine.rs",
+    "av_software_video.rs",
+    "gpu_present.rs",
+)
+
+DESKTOP_NO_PLAYBACK_MODULES = (
+    "remote_serve.rs",
+    "remote_discovery.rs",
+    "remote_keep.rs",
+    "remote_quality.rs",
+    "notify.rs",
+    "store.rs",
+    "model.rs",
+    "queue.rs",
+)
+
+GPUI_REF_RE = re.compile(r"\bgpui::|\buse\s+gpui\b")
+TRANSFER_REF_RE = re.compile(
+    r"\b(?:flick_torrent|flick_fetch|flick_remote)\b|\bcrate::services\b"
+)
+PLAYBACK_REF_RE = re.compile(r"\bcrate::playback(?:_actor)?\b|\blibmpv\b")
+
+
+def _mask_rust_strings(source: str) -> str:
+    """Replace contents of Rust string literals with spaces while keeping line numbers."""
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    in_string = False
+    raw_hashes: int | None = None
+    while i < n:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < n else ""
+        if raw_hashes is not None:
+            if ch == '"':
+                end_hashes = 0
+                while i + 1 + end_hashes < n and source[i + 1 + end_hashes] == "#":
+                    end_hashes += 1
+                if end_hashes >= raw_hashes:
+                    out.append('"' + "#" * raw_hashes)
+                    i += 1 + raw_hashes
+                    raw_hashes = None
+                    continue
+            out.append("\n" if ch == "\n" else " ")
+            i += 1
+            continue
+        if in_string:
+            if ch == "\\" and i + 1 < n:
+                out.append("  ")
+                i += 2
+                continue
+            if ch == '"':
+                in_string = False
+                out.append('"')
+            else:
+                out.append("\n" if ch == "\n" else " ")
+            i += 1
+            continue
+        if ch == "r" and nxt in ('"', "#"):
+            j = i + 1
+            while j < n and source[j] == "#":
+                j += 1
+            if j < n and source[j] == '"':
+                raw_hashes = j - (i + 1)
+                out.append(source[i : j + 1])
+                i = j + 1
+                continue
+        if ch == "'":
+            if i + 2 < n and nxt == "\\" and i + 3 < n and source[i + 3] == "'":
+                out.append(source[i : i + 4])
+                i += 4
+                continue
+            if i + 2 < n and nxt != "'" and nxt != "\n" and source[i + 2] == "'":
+                out.append(source[i : i + 3])
+                i += 3
+                continue
+        if ch == '"':
+            in_string = True
+            out.append('"')
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def check_desktop_module_boundaries() -> list[str]:
+    """Keep desktop playback, transfer, and headless modules decoupled from each other and GPUI."""
+    errors: list[str] = []
+
+    def scan(rel_paths: tuple[str, ...], pattern: re.Pattern[str], rule_desc: str) -> None:
+        for rel in rel_paths:
+            path = DESKTOP_SRC / rel
+            if not path.exists():
+                continue
+            code = _mask_rust_strings(strip_rust_comments(path.read_text(encoding="utf-8")))
+            for line_no, line in enumerate(code.splitlines(), 1):
+                match = pattern.search(line)
+                if match:
+                    msg = f"Desktop module boundary violation ({rule_desc}): found `{match.group(0)}`"
+                    report_error(path, line_no, msg)
+                    errors.append(f"{path.relative_to(ROOT)}:{line_no}: {msg}")
+
+    scan(DESKTOP_NO_GPUI_MODULES, GPUI_REF_RE, "headless desktop module must not depend on GPUI")
+    scan(
+        DESKTOP_PLAYBACK_CORE_MODULES,
+        GPUI_REF_RE,
+        "playback core module must not depend on GPUI",
+    )
+    scan(
+        DESKTOP_PLAYBACK_CORE_MODULES,
+        TRANSFER_REF_RE,
+        "playback core module must stay separate from torrent/fetch/remote transfer services",
+    )
+    scan(
+        DESKTOP_NO_PLAYBACK_MODULES,
+        PLAYBACK_REF_RE,
+        "non-playback desktop module must not depend on playback/libmpv",
+    )
+    return errors
+
+
 def check_manifest_layering() -> list[str]:
     """Check direct [dependencies] in each crate manifest against WORKSPACE_CRATE_LAYERS."""
     errors: list[str] = []
@@ -484,6 +630,7 @@ def main() -> int:
 
     errors: list[str] = []
     errors.extend(check_manifest_layering())
+    errors.extend(check_desktop_module_boundaries())
     if not args.skip_cargo:
         errors.extend(check_dependency_boundaries())
     errors.extend(check_transfer_test_isolation())

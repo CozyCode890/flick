@@ -56,6 +56,19 @@ FORBIDDEN_CORE_DEPS = frozenset({
     "flick-tags",
 })
 
+# Allowed workspace dependencies for every non-desktop crate (downward-only DAG).
+WORKSPACE_CRATE_LAYERS: dict[str, frozenset[str]] = {
+    "flick-core": frozenset(),
+    "flick-cast": frozenset(),
+    "flick-control": frozenset(),
+    "flick-network": frozenset(),
+    "flick-tags": frozenset(),
+    "flick-torrent": frozenset(),
+    "flick-fetch": frozenset({"flick-core"}),
+    "flick-remote": frozenset({"flick-core", "flick-fetch", "flick-torrent"}),
+    "flick-serve": frozenset({"flick-core", "flick-fetch", "flick-remote", "flick-torrent"}),
+}
+
 TRANSFER_TEST_DIRS = (
     ROOT / "crates" / "flick-torrent" / "tests",
     ROOT / "apps" / "serve" / "tests",
@@ -173,6 +186,40 @@ def check_dependency_boundaries() -> list[str]:
         )
         report_error(ROOT / "crates" / "flick-core" / "Cargo.toml", None, msg)
         errors.append(msg)
+
+    all_workspace_crates = frozenset({"flick", *WORKSPACE_CRATE_LAYERS.keys()})
+    for crate_dir in sorted((ROOT / "crates").iterdir()):
+        if crate_dir.is_dir() and (crate_dir / "Cargo.toml").exists():
+            if crate_dir.name not in WORKSPACE_CRATE_LAYERS:
+                msg = (
+                    f"Workspace crate `{crate_dir.name}` is not registered in "
+                    "WORKSPACE_CRATE_LAYERS in scripts/check-architecture.py"
+                )
+                report_error(crate_dir / "Cargo.toml", None, msg)
+                errors.append(msg)
+
+    for crate, allowed in WORKSPACE_CRATE_LAYERS.items():
+        if crate == "flick-core":
+            continue
+        deps = sorted(set(run_cargo_tree(["-p", crate])))
+        disallowed = [
+            dep
+            for dep in deps
+            if dep != crate and dep in all_workspace_crates and dep not in allowed
+        ]
+        if disallowed:
+            manifest = (
+                ROOT / "apps" / "serve" / "Cargo.toml"
+                if crate == "flick-serve"
+                else ROOT / "crates" / crate / "Cargo.toml"
+            )
+            allowed_desc = ", ".join(sorted(allowed)) if allowed else "none"
+            msg = (
+                f"Crate `{crate}` violates downward-only layering; disallowed workspace "
+                f"dependency: {', '.join(disallowed)} (allowed: {allowed_desc})"
+            )
+            report_error(manifest, None, msg)
+            errors.append(msg)
 
     return errors
 
@@ -388,6 +435,44 @@ def check_link_download_test_isolation() -> list[str]:
     return errors
 
 
+def check_manifest_layering() -> list[str]:
+    """Check direct [dependencies] in each crate manifest against WORKSPACE_CRATE_LAYERS."""
+    errors: list[str] = []
+    all_workspace_crates = frozenset({"flick", *WORKSPACE_CRATE_LAYERS.keys()})
+    dep_re = re.compile(r"^([A-Za-z0-9_-]+)(?:\.[A-Za-z0-9_-]+)*\s*=")
+    for crate, allowed in WORKSPACE_CRATE_LAYERS.items():
+        manifest = (
+            ROOT / "apps" / "serve" / "Cargo.toml"
+            if crate == "flick-serve"
+            else ROOT / "crates" / crate / "Cargo.toml"
+        )
+        if not manifest.exists():
+            continue
+        section = ""
+        for line_no, raw_line in enumerate(manifest.read_text(encoding="utf-8").splitlines(), 1):
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if stripped.startswith("["):
+                section = stripped
+                continue
+            if section != "[dependencies]":
+                continue
+            m = dep_re.match(stripped)
+            if not m:
+                continue
+            dep = m.group(1)
+            if dep != crate and dep in all_workspace_crates and dep not in allowed:
+                allowed_desc = ", ".join(sorted(allowed)) if allowed else "none"
+                msg = (
+                    f"Crate `{crate}` violates downward-only layering; disallowed workspace "
+                    f"dependency `{dep}` (allowed: {allowed_desc})"
+                )
+                report_error(manifest, line_no, msg)
+                errors.append(f"{manifest.relative_to(ROOT)}:{line_no}: {msg}")
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -398,6 +483,7 @@ def main() -> int:
     args = parser.parse_args()
 
     errors: list[str] = []
+    errors.extend(check_manifest_layering())
     if not args.skip_cargo:
         errors.extend(check_dependency_boundaries())
     errors.extend(check_transfer_test_isolation())

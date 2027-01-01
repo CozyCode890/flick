@@ -14,7 +14,13 @@
 //! a new one, half a second early, and drops what comes before the cut.
 
 // Only macOS plays through it; elsewhere it is built for its tests.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#![cfg_attr(
+    not(target_os = "macos"),
+    allow(
+        dead_code,
+        reason = "macOS-only callers; compiled on other platforms for portable tests"
+    )
+)]
 
 use crate::ffmpeg_rt::{Decoder, Frame, Parameters, SampleFormat};
 use anyhow::{Context, Result, bail, ensure};

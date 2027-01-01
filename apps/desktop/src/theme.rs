@@ -591,7 +591,13 @@ pub enum Backdrop {
 
 impl Backdrop {
     /// Set on the window on macOS only; the tests check it everywhere.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    #[cfg_attr(
+        not(target_os = "macos"),
+        allow(
+            dead_code,
+            reason = "Set on the window on macOS only; tested on all platforms"
+        )
+    )]
     pub fn window_background(self) -> gpui::WindowBackgroundAppearance {
         match self {
             Self::Opaque => gpui::WindowBackgroundAppearance::Opaque,

@@ -12,7 +12,13 @@
 //!
 //! macOS only, where video is on a Core Animation layer; elsewhere the
 //! option isn't offered.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#![cfg_attr(
+    not(target_os = "macos"),
+    allow(
+        dead_code,
+        reason = "macOS-only callers; compiled on other platforms for portable tests"
+    )
+)]
 
 /// How many windows across and down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

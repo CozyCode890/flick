@@ -111,7 +111,13 @@ impl Thumbnails {
         Self { shared, worker }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // Compatibility for backend callers.
+    #[cfg_attr(
+        not(test),
+        allow(
+            dead_code,
+            reason = "Compatibility API retained for backend callers and tests"
+        )
+    )]
     pub fn request(&self, video: PathBuf) {
         let _ = self.try_request(video);
     }

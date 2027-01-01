@@ -283,7 +283,7 @@ struct LocalDisk {
 
 impl RemoteState {
     /// A state that keeps its cache in `dir` instead of the Flick data dir.
-    #[cfg_attr(not(test), allow(dead_code))] // Tests use a temporary folder.
+    #[cfg_attr(not(test), allow(dead_code, reason = "Tests use a temporary folder"))]
     pub fn with_data_dir(dir: impl Into<PathBuf>) -> Self {
         let state = Self::default();
         state.inner.borrow_mut().data_dir = Some(dir.into());

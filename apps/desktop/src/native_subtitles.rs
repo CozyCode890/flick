@@ -1,6 +1,12 @@
 //! Subtitle decoding and selection for AVFoundation.
 
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#![cfg_attr(
+    not(target_os = "macos"),
+    allow(
+        dead_code,
+        reason = "macOS-only callers; compiled on other platforms for portable tests"
+    )
+)]
 
 #[cfg(any(target_os = "macos", test))]
 pub mod ass;

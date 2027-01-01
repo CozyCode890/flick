@@ -618,7 +618,10 @@ impl Settings {
     }
 
     /// Records a remote video as finished, keeping its saved duration.
-    #[cfg_attr(not(test), allow(dead_code))] // For the remote library's Mark Watched.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "Used by remote library Mark Watched and tests")
+    )]
     pub fn mark_remote_finished(&mut self, server: &str, video: &str, title: &str) {
         if server.is_empty() || video.is_empty() {
             return;
@@ -742,7 +745,13 @@ impl Settings {
     /// Remove all known copies of a torrent identity coherently, or one local path.
     /// Markers survive saves/restarts and block late history and completion updates.
     /// This never accesses or deletes a media file.
-    #[cfg_attr(not(test), allow(dead_code))] // Single-path compatibility API used by diagnostics.
+    #[cfg_attr(
+        not(test),
+        allow(
+            dead_code,
+            reason = "Single-path compatibility API used by diagnostics and tests"
+        )
+    )]
     pub fn remove_video(&mut self, path: &Path) -> bool {
         self.remove_videos(std::iter::once(path))
     }
@@ -1156,7 +1165,10 @@ impl Store {
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // Synchronous validation/diagnostic API.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "Synchronous validation and diagnostic API")
+    )]
     pub fn save(&self) -> Result<()> {
         let path = self
             .path
@@ -1166,7 +1178,10 @@ impl Store {
     }
 
     /// Synchronous compatibility API, ordered with background saves.
-    #[cfg_attr(not(test), allow(dead_code))] // Synchronous validation/diagnostic API.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "Synchronous validation and diagnostic API")
+    )]
     pub fn save_to(&self, path: impl AsRef<Path>) -> Result<()> {
         self.writer
             .save(path.as_ref().to_owned(), self.data.clone())
@@ -1183,7 +1198,10 @@ impl Store {
     }
 
     /// Wait for saves queued before this call and surface a durable-write failure.
-    #[cfg_attr(not(test), allow(dead_code))] // Synchronous validation/diagnostic API.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "Synchronous validation and diagnostic API")
+    )]
     pub fn flush(&self) -> Result<()> {
         self.writer.flush()
     }
@@ -1202,7 +1220,10 @@ impl Store {
         self.writer.take_error()
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // Synchronous validation/diagnostic API.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "Synchronous validation and diagnostic API")
+    )]
     pub fn save_status(&self) -> SaveStatus {
         self.writer.status()
     }

@@ -2,7 +2,13 @@
 //! the render thread. UI edits publish a complete EQ and stereo setting.
 
 // Only macOS's audio tap runs it; elsewhere parts are built for tests.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#![cfg_attr(
+    not(target_os = "macos"),
+    allow(
+        dead_code,
+        reason = "macOS-only callers; compiled on other platforms for portable tests"
+    )
+)]
 
 use crate::player_prefs::{AudioEffects, EQ_BANDS, EQ_LIMIT, StereoMode};
 use std::f64::consts::{LN_2, PI};

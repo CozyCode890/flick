@@ -184,7 +184,13 @@ impl AutoQuality {
         self.last_seek = None;
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // The player keeps its own tier.
+    #[cfg_attr(
+        not(test),
+        allow(
+            dead_code,
+            reason = "The player keeps its own tier; method used in unit tests"
+        )
+    )]
     pub fn current(&self) -> Quality {
         self.current
     }

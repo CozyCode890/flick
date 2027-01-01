@@ -159,7 +159,10 @@ fn is_wakeable(mac: &[u8; 6]) -> bool {
 
 /// Set by whoever assigned it rather than the manufacturer: macOS's private
 /// Wi-Fi addresses, Thunderbolt bridge members, and virtual ports.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", test)),
+    allow(dead_code, reason = "Used on macOS and in portable unit tests")
+)]
 fn is_locally_administered(mac: &[u8; 6]) -> bool {
     mac[0] & 2 != 0
 }
@@ -173,7 +176,7 @@ pub fn format_mac(mac: &[u8; 6]) -> String {
 
 #[cfg_attr(
     not(any(target_os = "linux", target_os = "macos", test)),
-    allow(dead_code)
+    allow(dead_code, reason = "Used on Linux/macOS and in portable unit tests")
 )]
 fn parse_mac(text: &str) -> Option<[u8; 6]> {
     let mut mac = [0u8; 6];
@@ -192,7 +195,10 @@ fn parse_mac(text: &str) -> Option<[u8; 6]> {
 /// magic packet cannot reach: Thunderbolt Bridge and its members
 /// ("Thunderbolt 1"), Apple's virtual "Ethernet Adapter (enN)" ports,
 /// Bluetooth PAN, iPhone USB, and the like.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", test)),
+    allow(dead_code, reason = "Used on macOS and in portable unit tests")
+)]
 fn port_kind(port: &str) -> Option<Kind> {
     let port = port.trim();
     let wired = (port.starts_with("Ethernet") && !port.starts_with("Ethernet Adapter"))
@@ -209,7 +215,10 @@ fn port_kind(port: &str) -> Option<Kind> {
 
 /// The Ethernet and Wi-Fi ports in `networksetup -listallhardwareports`
 /// output, with their burned-in addresses, in the order listed.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", test)),
+    allow(dead_code, reason = "Used on macOS and in portable unit tests")
+)]
 fn parse_hardware_ports(text: &str) -> Vec<Interface> {
     fn finish(
         found: &mut Vec<Interface>,
@@ -251,7 +260,10 @@ fn parse_hardware_ports(text: &str) -> Vec<Interface> {
 /// The `en*` devices in `ifconfig` output with a manufacturer's `ether`
 /// address. Locally administered addresses are left out: on macOS they are
 /// private Wi-Fi addresses, Thunderbolt bridge members, and virtual ports.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", test)),
+    allow(dead_code, reason = "Used on macOS and in portable unit tests")
+)]
 fn parse_ifconfig(text: &str) -> Vec<Interface> {
     let mut found: Vec<Interface> = Vec::new();
     let mut current: Option<String> = None;
@@ -282,7 +294,10 @@ fn parse_ifconfig(text: &str) -> Vec<Interface> {
 
 /// Fills in MACs and kinds from `ports` by name, adding ports that have
 /// no address yet, in their order after those already known.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", test)),
+    allow(dead_code, reason = "Used on macOS and in portable unit tests")
+)]
 fn merge_ports(found: &mut Vec<Interface>, ports: Vec<Interface>) {
     for port in ports {
         match found.iter_mut().find(|known| known.name == port.name) {

@@ -7,7 +7,13 @@
 //! refused.
 
 // Only macOS plays through it; elsewhere it is built for its tests.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#![cfg_attr(
+    not(target_os = "macos"),
+    allow(
+        dead_code,
+        reason = "macOS-only callers; compiled on other platforms for portable tests"
+    )
+)]
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use libloading::Library;

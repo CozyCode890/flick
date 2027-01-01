@@ -221,7 +221,10 @@ impl Writer {
         self.submit(path, data, None)
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // Used by synchronous Store diagnostics.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "Used by synchronous Store diagnostics and tests")
+    )]
     pub fn save(&self, path: PathBuf, data: Settings) -> Result<()> {
         let (sender, receiver) = mpsc::channel();
         self.submit(path, data, Some(sender))?;
@@ -250,7 +253,10 @@ impl Writer {
             .take()
             .or_else(|| self.start_error.clone())
     }
-    #[cfg_attr(not(test), allow(dead_code))] // Used by synchronous Store diagnostics.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "Used by synchronous Store diagnostics and tests")
+    )]
     pub fn status(&self) -> SaveStatus {
         self.shared.lock().status
     }

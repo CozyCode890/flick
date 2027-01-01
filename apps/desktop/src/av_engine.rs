@@ -17,7 +17,13 @@
 //! idle beside it, receiving shared properties so a hand-back finds it set up.
 
 // Elsewhere there is no engine; the parsing stays for one day having one.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#![cfg_attr(
+    not(target_os = "macos"),
+    allow(
+        dead_code,
+        reason = "macOS-only callers; compiled on other platforms for portable tests"
+    )
+)]
 
 use crate::playback::{PlaybackSnapshot, PlayerEvent, VideoLayer};
 use crate::player_prefs::{AudioEffects, PlayerPreferences};

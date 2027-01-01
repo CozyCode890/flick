@@ -1,6 +1,12 @@
 //! Plain subtitle cues and the sidecar formats the native player can draw.
 
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#![cfg_attr(
+    not(target_os = "macos"),
+    allow(
+        dead_code,
+        reason = "macOS-only callers; compiled on other platforms for portable tests"
+    )
+)]
 
 use anyhow::{Context, Result, bail, ensure};
 use std::path::{Path, PathBuf};

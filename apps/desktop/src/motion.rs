@@ -7,10 +7,6 @@
 //! it is set. Never animate with `Duration::ZERO`; GPUI divides by the
 //! duration and asserts the result.
 
-// The motion batches (player, overlays, library states) are the callers.
-// Remove this once every item below has one.
-#![allow(dead_code)]
-
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
     LayoutId, Pixels, Point, Styled, Window, point, px,
@@ -20,6 +16,10 @@ use std::time::{Duration, Instant};
 /// Menus and small popovers opening.
 pub const MENU_IN: Duration = Duration::from_millis(120);
 /// Menus and small popovers closing.
+#[allow(
+    dead_code,
+    reason = "Shared motion duration reserved for upcoming menu close transitions"
+)]
 pub const MENU_OUT: Duration = Duration::from_millis(90);
 /// Player panels and picture-in-picture chrome opening.
 pub const PANEL_IN: Duration = Duration::from_millis(150);
@@ -108,11 +108,19 @@ pub fn ease_out() -> impl Fn(f32) -> f32 + Clone {
 }
 
 /// Moving or resizing something already on screen.
+#[allow(
+    dead_code,
+    reason = "Shared motion easing reserved for upcoming move/resize transitions"
+)]
 pub fn ease_in_out() -> impl Fn(f32) -> f32 + Clone {
     cubic_bezier(0.77, 0.0, 0.175, 1.0)
 }
 
 /// A color or opacity change on something that stays put (CSS `ease`).
+#[allow(
+    dead_code,
+    reason = "Shared motion easing reserved for upcoming color/opacity transitions"
+)]
 pub fn ease() -> impl Fn(f32) -> f32 + Clone {
     cubic_bezier(0.25, 0.1, 0.25, 1.0)
 }
@@ -333,6 +341,10 @@ pub fn enter<E: Styled + IntoElement + 'static>(
 /// An overlay's exit, for a closing phase that keeps the element on screen
 /// for `duration`: fade out and drift `travel` pixels. Make the element inert
 /// (no handlers) before passing it here.
+#[allow(
+    dead_code,
+    reason = "Shared motion helper reserved for upcoming overlay exit transitions"
+)]
 pub fn exit<E: Styled + IntoElement + 'static>(
     element: E,
     id: impl Into<ElementId>,

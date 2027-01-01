@@ -169,7 +169,10 @@ unsafe extern "C" {
         release: Option<unsafe extern "C" fn(*mut c_void, *const c_void, usize)>,
     ) -> *mut c_void;
     fn CGDataProviderRelease(provider: *mut c_void);
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "CoreGraphics CGImageCreate C FFI signature has a fixed parameter list"
+    )]
     fn CGImageCreate(
         width: usize,
         height: usize,
@@ -679,8 +682,10 @@ struct SubtitleLayers {
 /// view's top-left corner.
 #[derive(Clone)]
 pub struct SubtitleImage {
-    // Thin pointer required by `Arc::into_raw` for `CGDataProviderCreateWithData`.
-    #[allow(clippy::rc_buffer)]
+    #[allow(
+        clippy::rc_buffer,
+        reason = "Thin pointer required by Arc::into_raw for CGDataProviderCreateWithData"
+    )]
     pub pixels: std::sync::Arc<Vec<u8>>,
     pub width: usize,
     pub height: usize,

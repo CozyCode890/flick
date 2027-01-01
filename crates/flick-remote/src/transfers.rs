@@ -346,7 +346,10 @@ fn what(capability: Capability) -> &'static str {
 }
 
 /// The backend when it allows `capability`; otherwise the 403 response.
-#[allow(clippy::result_large_err)]
+#[allow(
+    clippy::result_large_err,
+    reason = "Axum HTTP Response is the direct error return type for route handler helpers"
+)]
 fn gate(
     backend: &Option<TransferBackend>,
     capability: Capability,
@@ -357,7 +360,10 @@ fn gate(
         .ok_or_else(|| error_response(&TransferError::not_allowed(what(capability))))
 }
 
-#[allow(clippy::result_large_err)]
+#[allow(
+    clippy::result_large_err,
+    reason = "Axum HTTP Response is the direct error return type for route handler helpers"
+)]
 fn json_body<T: for<'de> Deserialize<'de> + Default>(
     body: Result<Bytes, BytesRejection>,
     empty_is_default: bool,

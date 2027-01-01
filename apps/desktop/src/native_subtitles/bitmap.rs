@@ -26,7 +26,10 @@ pub struct Bitmap {
     /// takes it without conversion. Kept as `Arc<Vec<u8>>` rather than
     /// `Arc<[u8]>` so macOS `CGDataProviderCreateWithData` can pass a thin
     /// pointer via `Arc::into_raw`.
-    #[allow(clippy::rc_buffer)]
+    #[allow(
+        clippy::rc_buffer,
+        reason = "Thin pointer required by Arc::into_raw for macOS CGDataProviderCreateWithData"
+    )]
     pub pixels: Arc<Vec<u8>>,
 }
 

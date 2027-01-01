@@ -2694,7 +2694,10 @@ impl Flick {
     /// A sidebar row: an icon, a label, and an optional count. A page's row
     /// is a tab, `selected` and highlighted while it shows; an action's row,
     /// with no `selected`, is a button.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "GPUI sidebar row builder takes explicit selection, focus, and action parameters"
+    )]
     pub(super) fn nav_row(
         &self,
         id: ElementId,
@@ -3735,7 +3738,10 @@ impl Flick {
     }
 
     /// One search menu row. Enter, Space, or a click runs its action.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "GPUI search menu row builder takes explicit item metadata and callback parameters"
+    )]
     fn search_menu_item(
         &self,
         index: usize,
@@ -4157,7 +4163,10 @@ impl Flick {
 
     /// The More button that opens a video's card menu. It holds the
     /// Remove focus slot, so Tab reaches it after the card.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "GPUI card menu button builder takes explicit section, focus, and action parameters"
+    )]
     fn more_button(
         &self,
         section: &'static str,
@@ -4287,7 +4296,10 @@ impl Flick {
 
     /// A video card in a grid of `cols` columns holding `count` cards. Arrow
     /// keys move focus between cards; Enter or Space opens the video.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "GPUI video card builder takes explicit grid coordinates, metadata, and callbacks"
+    )]
     fn video_card(
         &self,
         (section, index): (&'static str, usize),

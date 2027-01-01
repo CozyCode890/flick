@@ -662,7 +662,10 @@ impl Flick {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "GPUI settings menu item builder takes explicit index, label, state, and callback parameters"
+    )]
     fn settings_menu_item(
         &self,
         index: usize,

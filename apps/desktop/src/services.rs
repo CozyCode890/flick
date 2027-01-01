@@ -386,7 +386,10 @@ impl Services {
 
     /// Asks the worker and returns the answer on its own channel, without
     /// going through the view's events.
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "Convenience wrapper around query_handle().query() retained as part of Services API"
+    )]
     pub fn query(&self, request: QueryRequest) -> oneshot::Receiver<QueryResult> {
         self.query_handle().query(request)
     }

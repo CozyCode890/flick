@@ -2727,7 +2727,10 @@ impl Flick {
 
     /// Plays a file of a download on another machine; at Original while it
     /// is unfinished.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Remote playback launcher takes explicit server, item, quality, and window context parameters"
+    )]
     pub(super) fn watch_remote(
         &mut self,
         server_id: &str,

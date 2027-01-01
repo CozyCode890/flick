@@ -223,7 +223,10 @@ async fn install_from(
 /// server sends the whole file instead. It gives up after three attempts in
 /// a row that get no further than before. The checksum covers the joined
 /// file.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Checksum-verified downloader takes explicit URL, destination, retry, and progress parameters"
+)]
 pub(crate) async fn download_checked(
     client: &reqwest::Client,
     sums_url: &str,

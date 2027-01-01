@@ -1221,7 +1221,10 @@ pub struct Player {
     /// core is destroyed, and fields drop after `Drop::drop` destroys it.
     /// Each is boxed because libmpv holds a thin pointer to the Arc, which
     /// must not move when the vector grows.
-    #[allow(clippy::vec_box)]
+    #[allow(
+        clippy::vec_box,
+        reason = "Each Arc<StreamOpener> is boxed so libmpv holds a stable thin pointer across Vec growth"
+    )]
     protocols: RefCell<Vec<Box<Arc<StreamOpener>>>>,
     api: &'static Api,
     _main_thread: PhantomData<Rc<()>>,

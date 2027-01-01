@@ -177,7 +177,10 @@ impl Flick {
     /// Switches to the onboarding view at its first step. Called by
     /// "Set up Flick again" in Settings. Clears `setup_done`, so quitting
     /// halfway comes back here on an empty library.
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "Entry point for Settings 'Set up Flick again' onboarding reset"
+    )]
     pub(crate) fn start_onboarding(&mut self, cx: &mut Context<Self>) {
         let focus = self.onboarding.focus.take();
         self.onboarding = OnboardingState {
@@ -594,7 +597,10 @@ impl Flick {
     }
 
     /// A selectable option with a title and detail, like a radio row.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "GPUI onboarding choice row builder takes explicit labels, state, and callbacks"
+    )]
     fn choice(
         &self,
         id: &'static str,

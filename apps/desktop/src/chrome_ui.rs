@@ -1320,7 +1320,10 @@ impl Flick {
     /// and the player have room above and below their buttons; extending
     /// sideways would overlap neighbors, and GPUI 0.2.2's layout collapses
     /// flex rows whose children have negative horizontal margins.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "GPUI icon button builder takes explicit styling and callback parameters"
+    )]
     pub(super) fn tinted_icon_button(
         &self,
         id: impl Into<ElementId>,
@@ -1345,7 +1348,10 @@ impl Flick {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "GPUI icon button builder takes explicit styling, state, and callback parameters"
+    )]
     pub(super) fn tinted_icon_button_with_state(
         &self,
         id: impl Into<ElementId>,
@@ -1374,7 +1380,10 @@ impl Flick {
     /// [`Flick::tinted_icon_button`] whose tooltip can be left out, as a
     /// button does while its own menu is open below it. Screen readers
     /// still get `label`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "GPUI icon button builder takes explicit tooltip, styling, and callback parameters"
+    )]
     pub(super) fn icon_button_tipped(
         &self,
         id: impl Into<ElementId>,
@@ -1388,7 +1397,10 @@ impl Flick {
         self.icon_button_inner(id, name, label, show_tip, style, None, cx, on_click)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Shared internal GPUI icon button builder unifying public wrapper parameters"
+    )]
     fn icon_button_inner(
         &self,
         id: impl Into<ElementId>,
@@ -2053,7 +2065,10 @@ impl Flick {
     /// A horizontal slider stepping through `range` by `step`. Click or drag
     /// the track, or use the arrow, Home, and End keys while it is focused.
     /// `on_change` runs only when the stepped value changes.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "GPUI slider builder takes explicit range, formatting, and callback parameters"
+    )]
     pub(super) fn slider(
         &self,
         id: &'static str,

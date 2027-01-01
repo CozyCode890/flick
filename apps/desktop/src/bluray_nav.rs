@@ -250,7 +250,10 @@ struct ClipPrefix {
 }
 
 /// `BLURAY_CLIP_INFO` of libbluray 1.5.0, for its size.
-#[allow(dead_code)] // Read through ClipPrefix; this gives the stride.
+#[allow(
+    dead_code,
+    reason = "Read through ClipPrefix; full FFI layout gives the struct stride"
+)]
 #[repr(C)]
 struct ClipInfo {
     prefix: ClipPrefix,
@@ -265,7 +268,10 @@ struct ClipInfo {
 }
 
 /// `BLURAY_CLIP_INFO` of libbluray 1.0 to 1.4, without `dv_streams`.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "Read through ClipPrefix; full FFI layout gives the struct stride for libbluray 1.0..1.4"
+)]
 #[repr(C)]
 struct ClipInfo10 {
     prefix: ClipPrefix,
@@ -284,7 +290,10 @@ const STREAM_INFO_10: usize = 12;
 
 /// `BLURAY_STREAM_INFO` of libbluray 1.5.0. The PID is at the same offset
 /// in every version.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "FFI layout of libbluray BLURAY_STREAM_INFO; only selected fields are read"
+)]
 #[derive(Clone, Copy)]
 #[repr(C)]
 struct StreamInfo {

@@ -161,7 +161,10 @@ macro_rules! api {
         $($(#[$attr:meta])* $name:ident: $ty:ty),* $(,)?;
         optional { $($optional:ident: $optional_ty:ty),* $(,)? }
     ) => {
-        #[allow(non_snake_case)] // Preserve libdvdnav's exported symbol spelling.
+        #[allow(
+            non_snake_case,
+            reason = "Preserve libdvdnav's exported C symbol spelling"
+        )]
         struct Api {
             $($(#[$attr])* $name: $ty,)*
             $($optional: Option<$optional_ty>,)*

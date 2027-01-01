@@ -128,7 +128,10 @@ struct RecycleOnly {
     outcome: Arc<Mutex<Option<std::result::Result<(), String>>>>,
 }
 
-#[allow(non_snake_case)]
+#[allow(
+    non_snake_case,
+    reason = "Windows COM IFileOperationProgressSink trait methods use PascalCase"
+)]
 impl IFileOperationProgressSink_Impl for RecycleOnly_Impl {
     fn StartOperations(&self) -> Result<()> {
         Ok(())
